@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="camera_captures" path="camera/" />
+    <files-path name="imported_photos" path="photos/" />
+    <files-path name="exported_sheets" path="exports/" />
+    <cache-path name="shared_exports" path="exports/" />
+</paths>

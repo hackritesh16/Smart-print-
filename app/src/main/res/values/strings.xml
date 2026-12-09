@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Smart ID Print</string>
+    <string name="app_subtitle">Passport Photo Sheet Maker</string>
+    <string name="home_select_photo">Select Photo</string>
+    <string name="home_camera">Camera</string>
+    <string name="home_import_files">Import Files</string>
+    <string name="home_shop_mode">Multi-Photo Shop Mode</string>
+    <string name="home_saved_projects">Saved Projects</string>
+    <string name="home_recent_prints">Recent Prints</string>
+    <string name="home_calibration">Print Calibration</string>
+    <string name="setup_title">Photo &amp; Sheet Setup</string>
+    <string name="setup_copies_question">How many copies do you need?</string>
+    <string name="preview_title">Live Print Preview</string>
+    <string name="export_title">Print &amp; Export</string>
+    <string name="shop_mode_title">Multi-Photo Shop Mode</string>
+    <string name="editor_title">Photo Editor</string>
+    <string name="action_print_now">Print Now</string>
+    <string name="action_save_pdf">Save PDF</string>
+    <string name="action_save_jpg">Save 300 DPI JPG</string>
+    <string name="action_save_png">Save 300 DPI PNG</string>
+    <string name="action_share_sheet">Share Sheet</string>
+    <string name="action_save_project">Save Project</string>
+    <string name="privacy_offline_notice">100% Offline — Customer photos stay privately on this device.</string>
+</resources>
