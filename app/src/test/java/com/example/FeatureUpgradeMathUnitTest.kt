@@ -1,0 +1,301 @@
+package com.example
+
+import com.example.core.layout.CuttingGuideGeometry
+import com.example.core.layout.PrintLayoutEngine
+import com.example.core.model.BorderMode
+import com.example.core.model.CustomerPhotoItem
+import com.example.core.model.CuttingGuideMode
+import com.example.core.model.CuttingGuideSettings
+import com.example.core.model.CuttingLineStyle
+import com.example.core.model.PageMargins
+import com.example.core.model.PageOrientation
+import com.example.core.model.PaperSizePreset
+import com.example.core.model.PhotoBorderSettings
+import com.example.core.model.PhotoSpacing
+import com.example.core.model.PrintSheetConfig
+import com.example.core.scanner.DocQuad
+import com.example.core.scanner.DocumentCombineLayoutMode
+import com.example.core.scanner.DocumentCombinerEngine
+import com.example.core.scanner.DocumentSheetConfig
+import com.example.core.scanner.DocumentSheetRenderer
+import com.example.core.scanner.ScannedDocumentPage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+class FeatureUpgradeMathUnitTest {
+
+    @Test
+    fun cuttingGuides_mode1Original_preservesCornerMarksAndUnchangedLayout() {
+        val baseConfig = PrintSheetConfig(
+            photoWidthMm = 35.0,
+            photoHeightMm = 45.0,
+            paperPresetId = PaperSizePreset.PHOTO_4X6.id,
+            paperWidthMm = 101.6,
+            paperHeightMm = 152.4,
+            orientation = PageOrientation.PORTRAIT,
+            margins = PageMargins(topMm = 5.0, bottomMm = 5.0, leftMm = 5.0, rightMm = 5.0),
+            spacing = PhotoSpacing(horizontalGapMm = 4.0, verticalGapMm = 6.0, linked = false),
+            allowSpaceSavingRotation = false,
+            cuttingGuides = CuttingGuideSettings(enabled = true, mode = CuttingGuideMode.ORIGINAL)
+        )
+        val customers = listOf(CustomerPhotoItem(id = "c1", label = "P1", imagePath = "", copies = 6))
+
+        val layoutOrig = PrintLayoutEngine.calculateLayout(baseConfig, customers)
+        val layoutCenter = PrintLayoutEngine.calculateLayout(
+            baseConfig.copy(cuttingGuides = baseConfig.cuttingGuides.copy(mode = CuttingGuideMode.CENTER_GAP)),
+            customers
+        )
+        val layoutExact = PrintLayoutEngine.calculateLayout(
+            baseConfig.copy(cuttingGuides = baseConfig.cuttingGuides.copy(mode = CuttingGuideMode.EXACT_SIZE)),
+            customers
+        )
+
+        assertEquals(layoutOrig.totalCopiesPlaced, layoutCenter.totalCopiesPlaced)
+        assertEquals(layoutOrig.totalCopiesPlaced, layoutExact.totalCopiesPlaced)
+        assertEquals(layoutOrig.pages.first().slots, layoutCenter.pages.first().slots)
+        assertEquals(layoutOrig.pages.first().slots, layoutExact.pages.first().slots)
+
+        val page = layoutOrig.pages.first()
+        val plan = CuttingGuideGeometry.computeForPage(page, baseConfig)
+        assertEquals(page.slots.size * 8, plan.segments.size)
+        assertTrue(plan.warnings.isEmpty())
+    }
+
+    @Test
+    fun cuttingGuides_mode2CenterGap_exactMidpointsCustomGapsAndZeroOverlap() {
+        val cfg = PrintSheetConfig(
+            photoWidthMm = 35.0,
+            photoHeightMm = 45.0,
+            paperPresetId = PaperSizePreset.A4.id,
+            paperWidthMm = 210.0,
+            paperHeightMm = 297.0,
+            orientation = PageOrientation.PORTRAIT,
+            margins = PageMargins(topMm = 10.0, bottomMm = 10.0, leftMm = 10.0, rightMm = 10.0),
+            spacing = PhotoSpacing(horizontalGapMm = 6.0, verticalGapMm = 10.0, linked = false),
+            allowSpaceSavingRotation = false,
+            cuttingGuides = CuttingGuideSettings(
+                enabled = true,
+                mode = CuttingGuideMode.CENTER_GAP,
+                lineStyle = CuttingLineStyle.DASHED
+            )
+        )
+        val customers = listOf(CustomerPhotoItem(id = "c1", label = "P1", imagePath = "", copies = 8))
+        val layout = PrintLayoutEngine.calculateLayout(cfg, customers)
+        val page = layout.pages.first()
+
+        val plan = CuttingGuideGeometry.computeForPage(page, cfg)
+        assertTrue(plan.segments.isNotEmpty())
+        assertTrue(plan.warnings.isEmpty())
+        assertTrue(plan.infoNotes.any { it.contains("extra white", ignoreCase = true) })
+
+        val row0Slots = page.slots.filter { abs(it.outerYMm - page.slots.first().outerYMm) < 0.05 }.sortedBy { it.outerXMm }
+        assertTrue(row0Slots.size >= 2)
+        val expectedMidX = ((row0Slots[0].outerXMm + row0Slots[0].outerWidthMm) + row0Slots[1].outerXMm) / 2.0
+        assertEquals(6.0, row0Slots[1].outerXMm - (row0Slots[0].outerXMm + row0Slots[0].outerWidthMm), 0.02)
+
+        val verticalXs = plan.segments.filter { abs(it.x1Mm - it.x2Mm) < 0.01 }.map { it.x1Mm }
+        assertTrue(
+            "Expected vertical cut line at exact center-gap X=$expectedMidX mm, got $verticalXs",
+            verticalXs.any { abs(it - expectedMidX) < 0.05 }
+        )
+
+        val col0Slots = page.slots.filter { abs(it.outerXMm - row0Slots[0].outerXMm) < 0.05 }.sortedBy { it.outerYMm }
+        assertTrue(col0Slots.size >= 2)
+        val expectedMidY = ((col0Slots[0].outerYMm + col0Slots[0].outerHeightMm) + col0Slots[1].outerYMm) / 2.0
+        assertEquals(10.0, col0Slots[1].outerYMm - (col0Slots[0].outerYMm + col0Slots[0].outerHeightMm), 0.02)
+
+        val horizontalYs = plan.segments.filter { abs(it.y1Mm - it.y2Mm) < 0.01 }.map { it.y1Mm }
+        assertTrue(
+            "Expected horizontal cut line at exact center-gap Y=$expectedMidY mm, got $horizontalYs",
+            horizontalYs.any { abs(it - expectedMidY) < 0.05 }
+        )
+
+        for (seg in plan.segments) {
+            val isVert = abs(seg.x1Mm - seg.x2Mm) < 0.01
+            for (slot in page.slots) {
+                if (isVert) {
+                    val x = seg.x1Mm
+                    val insideX = x > slot.outerXMm + 0.01 && x < slot.outerXMm + slot.outerWidthMm - 0.01
+                    val overlapsY = seg.y2Mm > slot.outerYMm + 0.01 && seg.y1Mm < slot.outerYMm + slot.outerHeightMm - 0.01
+                    assertFalse("Center-gap vertical line overlapped photo slot!", insideX && overlapsY)
+                } else {
+                    val y = seg.y1Mm
+                    val insideY = y > slot.outerYMm + 0.01 && y < slot.outerYMm + slot.outerHeightMm - 0.01
+                    val overlapsX = seg.x2Mm > slot.outerXMm + 0.01 && seg.x1Mm < slot.outerXMm + slot.outerWidthMm - 0.01
+                    assertFalse("Center-gap horizontal line overlapped photo slot!", insideY && overlapsX)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun cuttingGuides_mode2CenterGap_worksWith90DegreeRotationAndWarnsAtZeroGap() {
+        val cfgRotated = PrintSheetConfig(
+            photoWidthMm = 35.0,
+            photoHeightMm = 45.0,
+            paperPresetId = PaperSizePreset.PHOTO_4X6.id,
+            paperWidthMm = 101.6,
+            paperHeightMm = 152.4,
+            orientation = PageOrientation.PORTRAIT,
+            margins = PageMargins(topMm = 4.0, bottomMm = 4.0, leftMm = 4.0, rightMm = 4.0),
+            spacing = PhotoSpacing(horizontalGapMm = 4.0, verticalGapMm = 4.0, linked = true),
+            allowSpaceSavingRotation = true,
+            cuttingGuides = CuttingGuideSettings(enabled = true, mode = CuttingGuideMode.CENTER_GAP)
+        )
+        val layoutRot = PrintLayoutEngine.calculateLayout(
+            cfgRotated,
+            listOf(CustomerPhotoItem(id = "c1", label = "P1", imagePath = "", copies = 8))
+        )
+        val planRot = CuttingGuideGeometry.computeForPage(layoutRot.pages.first(), cfgRotated)
+        assertTrue(planRot.segments.isNotEmpty())
+        assertTrue(planRot.warnings.isEmpty())
+
+        val cfgZero = cfgRotated.copy(
+            spacing = PhotoSpacing(horizontalGapMm = 0.0, verticalGapMm = 0.0, linked = true)
+        )
+        val layoutZero = PrintLayoutEngine.calculateLayout(
+            cfgZero,
+            listOf(CustomerPhotoItem(id = "c1", label = "P1", imagePath = "", copies = 4))
+        )
+        val planZero = CuttingGuideGeometry.computeForPage(layoutZero.pages.first(), cfgZero)
+        assertTrue(planZero.segments.isEmpty())
+        assertTrue(planZero.warnings.any { it.contains("no white gap", ignoreCase = true) })
+    }
+
+    @Test
+    fun cuttingGuides_mode3ExactSize_alignsToPhotoBoundariesOutsideBorderAndWarnsWhenTight() {
+        val cfgOutside = PrintSheetConfig(
+            photoWidthMm = 35.0,
+            photoHeightMm = 45.0,
+            paperPresetId = PaperSizePreset.A4.id,
+            paperWidthMm = 210.0,
+            paperHeightMm = 297.0,
+            margins = PageMargins(topMm = 10.0, bottomMm = 10.0, leftMm = 10.0, rightMm = 10.0),
+            spacing = PhotoSpacing(horizontalGapMm = 6.0, verticalGapMm = 6.0, linked = true),
+            allowSpaceSavingRotation = false,
+            border = PhotoBorderSettings(enabled = true, thicknessMm = 2.0, mode = BorderMode.OUTSIDE),
+            cuttingGuides = CuttingGuideSettings(enabled = true, mode = CuttingGuideMode.EXACT_SIZE)
+        )
+        val layoutOutside = PrintLayoutEngine.calculateLayout(
+            cfgOutside,
+            listOf(CustomerPhotoItem(id = "c1", label = "P1", imagePath = "", copies = 4))
+        )
+        val page = layoutOutside.pages.first()
+        val firstSlot = page.slots.first()
+        assertEquals(35.0, firstSlot.photoWidthMm, 0.001)
+        assertEquals(45.0, firstSlot.photoHeightMm, 0.001)
+        assertEquals(firstSlot.outerXMm + 2.0, firstSlot.photoXMm, 0.001)
+
+        val planOutside = CuttingGuideGeometry.computeForPage(page, cfgOutside)
+        assertTrue(planOutside.segments.isNotEmpty())
+        val verticalXs = planOutside.segments.filter { abs(it.x1Mm - it.x2Mm) < 0.01 }.map { it.x1Mm }
+        assertTrue(verticalXs.any { abs(it - firstSlot.photoXMm) < 0.02 })
+        assertTrue(verticalXs.any { abs(it - (firstSlot.photoXMm + firstSlot.photoWidthMm)) < 0.02 })
+
+        for (seg in planOutside.segments) {
+            val midX = (seg.x1Mm + seg.x2Mm) / 2.0
+            val midY = (seg.y1Mm + seg.y2Mm) / 2.0
+            for (slot in page.slots) {
+                val insidePhoto = midX > slot.photoXMm + 0.01 &&
+                    midX < slot.photoXMm + slot.photoWidthMm - 0.01 &&
+                    midY > slot.photoYMm + 0.01 &&
+                    midY < slot.photoYMm + slot.photoHeightMm - 0.01
+                assertFalse("Exact-size trim line must never draw over photo content!", insidePhoto)
+            }
+        }
+
+        val cfgTight = cfgOutside.copy(
+            margins = PageMargins(topMm = 0.0, bottomMm = 0.0, leftMm = 0.0, rightMm = 0.0),
+            spacing = PhotoSpacing(horizontalGapMm = 0.0, verticalGapMm = 0.0, linked = true)
+        )
+        val tightLayout = PrintLayoutEngine.calculateLayout(
+            cfgTight,
+            listOf(CustomerPhotoItem(id = "c1", label = "P1", imagePath = "", copies = 4))
+        )
+        val tightPlan = CuttingGuideGeometry.computeForPage(tightLayout.pages.first(), cfgTight)
+        assertTrue(tightPlan.warnings.isNotEmpty())
+    }
+
+    @Test
+    fun documentCombiner_twoPagesOnSingleA4_allModes_aspectPreserved_andExactA4PdfPoints() {
+        val doc1 = ScannedDocumentPage(
+            id = "d1",
+            label = "Page 1",
+            sourceImagePath = "",
+            sourceWidthPx = 2100,
+            sourceHeightPx = 2970,
+            quad = DocQuad.FULL_FRAME,
+            rectifiedAspectRatio = 210.0 / 297.0
+        )
+        val doc2 = ScannedDocumentPage(
+            id = "d2",
+            label = "Page 2",
+            sourceImagePath = "",
+            sourceWidthPx = 2100,
+            sourceHeightPx = 2970,
+            quad = DocQuad.FULL_FRAME,
+            rectifiedAspectRatio = 210.0 / 297.0
+        )
+
+        val baseConfig = DocumentSheetConfig(
+            paperPresetId = PaperSizePreset.A4.id,
+            paperWidthMm = 210.0,
+            paperHeightMm = 297.0,
+            orientation = PageOrientation.PORTRAIT,
+            margins = PageMargins(topMm = 8.0, bottomMm = 8.0, leftMm = 8.0, rightMm = 8.0),
+            gapMm = 6.0,
+            layoutMode = DocumentCombineLayoutMode.AUTO_FIT
+        )
+
+        for (mode in listOf(
+            DocumentCombineLayoutMode.AUTO_FIT,
+            DocumentCombineLayoutMode.SIDE_BY_SIDE,
+            DocumentCombineLayoutMode.TOP_BOTTOM
+        )) {
+            val res = DocumentCombinerEngine.arrangeDocuments(
+                config = baseConfig.copy(layoutMode = mode),
+                documents = listOf(doc1, doc2)
+            )
+            assertTrue(res.isValid)
+            assertEquals(1, res.totalPages)
+            assertEquals(2, res.placements.size)
+            assertNotNull(res.scaleReductionNotice)
+
+            val p1 = res.placements[0]
+            val p2 = res.placements[1]
+            assertEquals(doc1.rectifiedAspectRatio, p1.widthMm / p1.heightMm, 0.015)
+            assertEquals(doc2.rectifiedAspectRatio, p2.widthMm / p2.heightMm, 0.015)
+
+            val separatedX = (p1.xMm + p1.widthMm <= p2.xMm + 0.05) || (p2.xMm + p2.widthMm <= p1.xMm + 0.05)
+            val separatedY = (p1.yMm + p1.heightMm <= p2.yMm + 0.05) || (p2.yMm + p2.heightMm <= p1.yMm + 0.05)
+            assertTrue("Placements overlapped in mode $mode", separatedX || separatedY)
+        }
+
+        // Manual move + snap + aspect-locked resize
+        val autoRes = DocumentCombinerEngine.arrangeDocuments(baseConfig, listOf(doc1, doc2))
+        val moved = DocumentCombinerEngine.moveWithSnap(
+            target = autoRes.placements[0],
+            dxMm = 5.0,
+            dyMm = 4.0,
+            config = baseConfig,
+            siblingsOnSamePage = autoRes.placements
+        )
+        assertTrue(moved.xMm >= 0.0 && moved.xMm + moved.widthMm <= baseConfig.effectivePaperWidthMm)
+        val resized = DocumentCombinerEngine.resizePlacement(
+            target = moved,
+            scaleFactor = 0.85,
+            config = baseConfig,
+            aspectRatio = doc1.rectifiedAspectRatio
+        )
+        assertEquals(doc1.rectifiedAspectRatio, resized.widthMm / resized.heightMm, 0.02)
+
+        // Exact A4 PDF points (210 x 297 mm -> 595 x 842 pt)
+        val (wPt, hPt) = DocumentSheetRenderer.computePdfPageSizePt(210.0, 297.0)
+        assertEquals(595, wPt)
+        assertEquals(842, hPt)
+    }
+}

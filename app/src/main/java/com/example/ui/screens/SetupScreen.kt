@@ -83,7 +83,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.core.layout.CuttingGuideGeometry
 import com.example.core.model.BorderMode
+import com.example.core.model.CuttingGuideMode
+import com.example.core.model.CuttingLineStyle
 import com.example.core.model.PageOrientation
 import com.example.core.model.PaperSizePreset
 import com.example.core.model.PhotoSizePreset
@@ -530,12 +533,20 @@ fun SetupScreen(
                     }
                 }
 
-                // Advanced Expandable: Cutting Guides
+                // Advanced Expandable: Cutting Guides (3 Modes: Original / Center-Gap / Exact-Size)
                 item {
                     val g = config.cuttingGuides
+                    val activePage = layout.pages.firstOrNull()
+                    val guidePlan = remember(activePage, config) {
+                        activePage?.let { CuttingGuideGeometry.computeForPage(it, config) }
+                    }
                     ExpandableSectionCard(
                         title = "Cutting Guides",
-                        summary = if (g.enabled) "Corner trim marks ON" else "OFF",
+                        summary = if (g.enabled) {
+                            "${g.mode.label} • ${g.lineStyle.label} • ${String.format("%.2f", g.strokeWidthMm)} mm"
+                        } else {
+                            "OFF"
+                        },
                         icon = Icons.Default.ContentCut,
                         modifier = Modifier.testTag("section_cutting_guides")
                     ) {
@@ -545,31 +556,133 @@ fun SetupScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Thin Professional Crop Marks", style = MaterialTheme.typography.bodyMedium)
+                                Text("Enable Cutting Guides", style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "Kept separate from photo borders for accurate scissors/guillotine trimming",
+                                    "Guides never alter photo size, spacing, or sheet capacity",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Switch(
                                 checked = g.enabled,
-                                onCheckedChange = { on -> viewModel.updateCuttingGuides { it.copy(enabled = on) } }
+                                onCheckedChange = { on -> viewModel.updateCuttingGuides { it.copy(enabled = on) } },
+                                modifier = Modifier.testTag("cutting_guides_toggle")
                             )
                         }
+
                         if (g.enabled) {
-                            Text("Cutting Line Color", style = MaterialTheme.typography.labelLarge)
+                            Text("Cutting Mode", style = MaterialTheme.typography.labelLarge)
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                CuttingGuideMode.entries.forEachIndexed { index, mode ->
+                                    SegmentedButton(
+                                        selected = g.mode == mode,
+                                        onClick = { viewModel.updateCuttingGuides { it.copy(mode = mode) } },
+                                        shape = SegmentedButtonDefaults.itemShape(index, CuttingGuideMode.entries.size),
+                                        modifier = Modifier.testTag("cutting_mode_${mode.name.lowercase()}")
+                                    ) {
+                                        Text(mode.label, maxLines = 1)
+                                    }
+                                }
+                            }
+                            Text(
+                                text = g.mode.shortDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            // Mode-specific warnings (e.g., 0 mm gap in Center-Gap or tight margins in Exact-Size)
+                            guidePlan?.warnings?.forEach { warning ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Icon(
+                                            Icons.Default.WarningAmber,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = warning,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                    }
+                                }
+                            }
+
+                            guidePlan?.infoNotes?.forEach { note ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = note,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+
+                            Text("Line Style", style = MaterialTheme.typography.labelLarge)
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                CuttingLineStyle.entries.forEachIndexed { index, style ->
+                                    SegmentedButton(
+                                        selected = g.lineStyle == style,
+                                        onClick = { viewModel.updateCuttingGuides { it.copy(lineStyle = style) } },
+                                        shape = SegmentedButtonDefaults.itemShape(index, CuttingLineStyle.entries.size),
+                                        modifier = Modifier.testTag("cutting_style_${style.name.lowercase()}")
+                                    ) {
+                                        Text(style.label)
+                                    }
+                                }
+                            }
+
+                            DecimalMeasureSlider(
+                                label = "Line Thickness",
+                                valueMm = g.strokeWidthMm,
+                                unit = PhysicalUnit.MM,
+                                rangeMm = 0.1f..1.5f,
+                                onValueMmChange = { v ->
+                                    viewModel.updateCuttingGuides { it.copy(strokeWidthMm = v.coerceIn(0.1, 1.5)) }
+                                }
+                            )
+
+                            Text("Line Color (Black / Gray / Red / Custom)", style = MaterialTheme.typography.labelLarge)
                             ColorSwatchRow(
                                 selectedColorArgb = g.colorArgb,
                                 onSelectColor = { c -> viewModel.updateCuttingGuides { it.copy(colorArgb = c) } },
                                 colors = listOf(
-                                    "Slate" to 0xFF64748BL,
                                     "Black" to 0xFF111827L,
-                                    "Cyan" to 0xFF0061A4L,
-                                    "Crimson" to 0xFFC62828L,
-                                    "Emerald" to 0xFF0A7E5CL
+                                    "Gray" to 0xFF64748BL,
+                                    "Red" to 0xFFC62828L,
+                                    "Blue" to 0xFF0061A4L,
+                                    "Emerald" to 0xFF0A7E5CL,
+                                    "Amber" to 0xFFB45309L
                                 )
                             )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(
+                                    onClick = { viewModel.resetCuttingGuides() },
+                                    modifier = Modifier.testTag("cutting_guides_reset_button")
+                                ) {
+                                    Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Reset to Default")
+                                }
+                            }
                         }
                     }
                 }

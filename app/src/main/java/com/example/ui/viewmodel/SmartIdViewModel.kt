@@ -435,6 +435,10 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
         updateConfig { cfg -> cfg.copy(cuttingGuides = transform(cfg.cuttingGuides)) }
     }
 
+    fun resetCuttingGuides() {
+        updateConfig { it.copy(cuttingGuides = CuttingGuideSettings.DEFAULT) }
+    }
+
     fun setAllowSpaceSavingRotation(enabled: Boolean) {
         updateConfig { it.copy(allowSpaceSavingRotation = enabled) }
     }

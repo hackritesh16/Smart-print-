@@ -1,6 +1,6 @@
 {
-  "name": "Smart ID Print",
-  "description": "Professional offline passport photo sheet maker with millimeter-accurate layout engine, multi-customer shop mode, custom borders, and 300 DPI PDF/image printing.",
+  "name": "Smart Print",
+  "description": "Professional offline passport photo sheet maker and A4 document scanner & combiner with millimeter-accurate layout, 3 cutting guide modes, and 300 DPI PDF/image printing.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

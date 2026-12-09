@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "presets")
@@ -43,6 +45,26 @@ data class CalibrationEntity(
     val offsetXMm: Double,
     val offsetYMm: Double,
     val isActive: Boolean
+)
+
+@Entity(tableName = "document_projects")
+data class DocumentProjectEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val configJson: String,
+    val documentsJson: String,
+    val placementsJson: String,
+    val totalPages: Int,
+    val isRecentPrint: Boolean,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "document_presets")
+data class DocumentPresetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val configJson: String,
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Dao
@@ -99,19 +121,89 @@ interface CalibrationDao {
     suspend fun deleteById(id: Long)
 }
 
+@Dao
+interface DocumentProjectDao {
+    @Query("SELECT * FROM document_projects ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<DocumentProjectEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(project: DocumentProjectEntity): Long
+
+    @Query("UPDATE document_projects SET name = :newName, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun renameById(id: Long, newName: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM document_projects WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM document_projects WHERE isRecentPrint = 1")
+    suspend fun clearRecentHistory()
+}
+
+@Dao
+interface DocumentPresetDao {
+    @Query("SELECT * FROM document_presets ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<DocumentPresetEntity>>
+
+    @Query("SELECT COUNT(*) FROM document_presets")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(preset: DocumentPresetEntity): Long
+
+    @Query("DELETE FROM document_presets WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
 @Database(
-    entities = [PresetEntity::class, ProjectEntity::class, CalibrationEntity::class],
-    version = 1,
+    entities = [
+        PresetEntity::class,
+        ProjectEntity::class,
+        CalibrationEntity::class,
+        DocumentProjectEntity::class,
+        DocumentPresetEntity::class
+    ],
+    version = 2,
     exportSchema = false
 )
 abstract class SmartIdDatabase : RoomDatabase() {
     abstract fun presetDao(): PresetDao
     abstract fun projectDao(): ProjectDao
     abstract fun calibrationDao(): CalibrationDao
+    abstract fun documentProjectDao(): DocumentProjectDao
+    abstract fun documentPresetDao(): DocumentPresetDao
 
     companion object {
         @Volatile
         private var instance: SmartIdDatabase? = null
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `document_projects` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `configJson` TEXT NOT NULL,
+                        `documentsJson` TEXT NOT NULL,
+                        `placementsJson` TEXT NOT NULL,
+                        `totalPages` INTEGER NOT NULL,
+                        `isRecentPrint` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `document_presets` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `configJson` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
 
         fun getInstance(context: Context): SmartIdDatabase {
             return instance ?: synchronized(this) {
@@ -119,7 +211,9 @@ abstract class SmartIdDatabase : RoomDatabase() {
                     context.applicationContext,
                     SmartIdDatabase::class.java,
                     "smart_id_print.db"
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
         }
     }

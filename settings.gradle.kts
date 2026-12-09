@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Smart ID Print"
+rootProject.name = "Smart Print"
 
 include(":app")

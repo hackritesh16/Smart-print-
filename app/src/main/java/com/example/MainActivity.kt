@@ -12,11 +12,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.ui.SmartIdPrintApp
+import com.example.ui.viewmodel.DocumentScannerViewModel
 import com.example.ui.viewmodel.SmartIdViewModel
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: SmartIdViewModel by viewModels()
+    private val docViewModel: DocumentScannerViewModel by viewModels()
     private var incomingSharedUris by mutableStateOf<List<Uri>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,6 +29,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             SmartIdPrintApp(
                 viewModel = viewModel,
+                docViewModel = docViewModel,
                 incomingSharedUris = incomingSharedUris,
                 onIncomingSharedHandled = { incomingSharedUris = emptyList() }
             )

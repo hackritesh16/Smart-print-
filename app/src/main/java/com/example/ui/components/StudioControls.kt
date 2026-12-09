@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -57,9 +58,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.core.imaging.PhotoEditProcessor
+import com.example.core.layout.CuttingGuideGeometry
 import com.example.core.layout.LayoutPage
 import com.example.core.model.BorderMode
 import com.example.core.model.CustomerPhotoItem
+import com.example.core.model.CuttingLineStyle
 import com.example.core.model.PrintSheetConfig
 import com.example.core.units.PhysicalUnit
 import com.example.core.units.UnitConverter
@@ -416,26 +419,38 @@ fun RealisticSheetPreviewCanvas(
                     )
                 }
             }
+        }
 
-            // Cutting Guides
-            if (guides.enabled) {
-                val markLen = (guides.markLengthMm.toFloat() * scale).coerceAtLeast(4f)
-                val gap = (0.35f * scale).coerceAtLeast(1f)
-                val strokeW = (guides.strokeWidthMm.toFloat() * scale).coerceAtLeast(1f)
-                val gColor = Color(guides.colorArgb)
-                val l = outerL
-                val t = outerT
-                val r = outerL + outerW
-                val b = outerT + outerH
-
-                drawLine(gColor, Offset(l - gap - markLen, t), Offset(l - gap, t), strokeW)
-                drawLine(gColor, Offset(l, t - gap - markLen), Offset(l, t - gap), strokeW)
-                drawLine(gColor, Offset(r + gap, t), Offset(r + gap + markLen, t), strokeW)
-                drawLine(gColor, Offset(r, t - gap - markLen), Offset(r, t - gap), strokeW)
-                drawLine(gColor, Offset(l - gap - markLen, b), Offset(l - gap, b), strokeW)
-                drawLine(gColor, Offset(l, b + gap), Offset(l, b + gap + markLen), strokeW)
-                drawLine(gColor, Offset(r + gap, b), Offset(r + gap + markLen, b), strokeW)
-                drawLine(gColor, Offset(r, b + gap), Offset(r, b + gap + markLen), strokeW)
+        // Cutting Guides (Original, Center-Gap, or Exact-Size Trim) matching exact export geometry
+        if (guides.enabled) {
+            val guidePlan = CuttingGuideGeometry.computeForPage(page, config)
+            val strokeW = (guides.strokeWidthMm.toFloat() * scale).coerceAtLeast(1f)
+            val gColor = Color(guides.colorArgb)
+            val effect = when (guides.lineStyle) {
+                CuttingLineStyle.SOLID -> null
+                CuttingLineStyle.DASHED -> PathEffect.dashPathEffect(
+                    floatArrayOf(2.2f * scale, 1.4f * scale),
+                    0f
+                )
+                CuttingLineStyle.DOTTED -> PathEffect.dashPathEffect(
+                    floatArrayOf(strokeW.coerceAtLeast(1.5f), 1.2f * scale),
+                    0f
+                )
+            }
+            for (seg in guidePlan.segments) {
+                drawLine(
+                    color = gColor,
+                    start = Offset(
+                        sheetLeft + seg.x1Mm.toFloat() * scale,
+                        sheetTop + seg.y1Mm.toFloat() * scale
+                    ),
+                    end = Offset(
+                        sheetLeft + seg.x2Mm.toFloat() * scale,
+                        sheetTop + seg.y2Mm.toFloat() * scale
+                    ),
+                    strokeWidth = strokeW,
+                    pathEffect = effect
+                )
             }
         }
 

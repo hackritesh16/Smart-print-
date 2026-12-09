@@ -41,6 +41,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.core.model.CalibrationProfile
 import com.example.ui.screens.CalibrationDialog
+import com.example.ui.screens.DocCombineEditorScreen
+import com.example.ui.screens.DocImportScreen
+import com.example.ui.screens.DocPreviewPrintScreen
+import com.example.ui.screens.DocScanEnhanceScreen
 import com.example.ui.screens.ExportPrintScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PhotoEditorScreen
@@ -48,6 +52,7 @@ import com.example.ui.screens.PreviewScreen
 import com.example.ui.screens.SetupScreen
 import com.example.ui.screens.ShopModeScreen
 import com.example.ui.theme.SmartIdPrintTheme
+import com.example.ui.viewmodel.DocumentScannerViewModel
 import com.example.ui.viewmodel.SmartIdViewModel
 
 object Routes {
@@ -57,6 +62,10 @@ object Routes {
     const val EXPORT = "export"
     const val SHOP_MODE = "shop_mode"
     const val EDITOR = "editor/{customerId}"
+    const val DOC_IMPORT = "doc_import"
+    const val DOC_SCAN_ENHANCE = "doc_scan_enhance"
+    const val DOC_COMBINE = "doc_combine"
+    const val DOC_PREVIEW_PRINT = "doc_preview_print"
     fun editorRoute(customerId: String) = "editor/$customerId"
 }
 
@@ -70,10 +79,12 @@ private enum class ImportTarget {
 @Composable
 fun SmartIdPrintApp(
     viewModel: SmartIdViewModel,
+    docViewModel: DocumentScannerViewModel,
     incomingSharedUris: List<Uri>,
     onIncomingSharedHandled: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val docUiState by docViewModel.uiState.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     val isDark = uiState.darkThemeOverride ?: systemDark
     val navController = rememberNavController()
@@ -81,14 +92,24 @@ fun SmartIdPrintApp(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var pendingImportTarget by remember { mutableStateOf(ImportTarget.SINGLE_FRESH) }
+    var pendingReplaceDocId by remember { mutableStateOf<String?>(null) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
 
-    // Show snackbars from ViewModel
+    // Show snackbars from Passport ViewModel
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage
         if (msg != null) {
             snackbarHostState.showSnackbar(msg)
             viewModel.consumeSnackbar()
+        }
+    }
+
+    // Show snackbars from Document Scanner ViewModel
+    LaunchedEffect(docUiState.snackbarMessage) {
+        val msg = docUiState.snackbarMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            docViewModel.consumeSnackbar()
         }
     }
 
@@ -210,6 +231,83 @@ fun SmartIdPrintApp(
         filesPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
     }
 
+    // Dedicated Zero-Permission Launchers for Document Scan & Combine
+    val docSingleGalleryPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val replaceId = pendingReplaceDocId
+        pendingReplaceDocId = null
+        if (uri != null) {
+            docViewModel.importDocumentUris(listOf(uri), replaceDocumentId = replaceId)
+        }
+    }
+
+    val docMultiGalleryPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20)
+    ) { uris ->
+        pendingReplaceDocId = null
+        if (uris.isNotEmpty()) {
+            docViewModel.importDocumentUris(uris)
+        }
+    }
+
+    val docFilesPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        pendingReplaceDocId = null
+        if (uris.isNotEmpty()) {
+            docViewModel.importDocumentUris(uris)
+        }
+    }
+
+    val docCameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val replaceId = pendingReplaceDocId
+        pendingReplaceDocId = null
+        docViewModel.onCameraCaptured(success = success, replaceDocumentId = replaceId)
+    }
+
+    val docCameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val uri = docViewModel.createCameraUri()
+            docCameraLauncher.launch(uri)
+        } else {
+            docViewModel.postMessage("Camera permission denied. You can import documents from Gallery or Files.")
+        }
+    }
+
+    fun launchDocCamera(replaceId: String? = null) {
+        pendingReplaceDocId = replaceId
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            val uri = docViewModel.createCameraUri()
+            docCameraLauncher.launch(uri)
+        } else {
+            docCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    fun launchDocGallery(replaceId: String? = null) {
+        pendingReplaceDocId = replaceId
+        val req = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        if (replaceId != null) {
+            docSingleGalleryPicker.launch(req)
+        } else {
+            docMultiGalleryPicker.launch(req)
+        }
+    }
+
+    fun launchDocFiles() {
+        pendingReplaceDocId = null
+        docFilesPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
+    }
+
     fun launchShareIntent(intent: Intent) {
         runCatching { context.startActivity(intent) }.onFailure {
             viewModel.postMessage("No compatible app found to share this file.")
@@ -234,6 +332,9 @@ fun SmartIdPrintApp(
                             viewModel.enableShopMode()
                             navController.navigate(Routes.SHOP_MODE)
                         },
+                        onOpenDocScanner = {
+                            navController.navigate(Routes.DOC_IMPORT)
+                        },
                         onOpenCalibration = { showCalibrationDialog = true },
                         onContinueActiveSheet = {
                             val dest = if (uiState.isShopMode) Routes.SHOP_MODE else Routes.SETUP
@@ -256,7 +357,17 @@ fun SmartIdPrintApp(
                         },
                         onDuplicateProject = { viewModel.duplicateProject(it) },
                         onDeleteProject = { viewModel.deleteProject(it, deletePhotoFiles = false) },
-                        onClearRecentHistory = { viewModel.clearRecentHistory() }
+                        onClearRecentHistory = { viewModel.clearRecentHistory() },
+                        docProjects = docUiState.nonRecentProjects,
+                        onOpenDocProject = { docProject ->
+                            docViewModel.openDocumentProject(docProject)
+                            navController.navigate(Routes.DOC_COMBINE)
+                        },
+                        onRenameDocProject = { id, newName ->
+                            docViewModel.renameDocumentProject(id, newName)
+                        },
+                        onDuplicateDocProject = { docViewModel.duplicateDocumentProject(it) },
+                        onDeleteDocProject = { docViewModel.deleteDocumentProject(it.id) }
                     )
                 }
 
@@ -331,6 +442,53 @@ fun SmartIdPrintApp(
                         onOpenCalibration = { showCalibrationDialog = true }
                     )
                 }
+
+                // Feature 2: Smart Document Scanner & A4 Combiner Flow
+                composable(Routes.DOC_IMPORT) {
+                    DocImportScreen(
+                        uiState = docUiState,
+                        viewModel = docViewModel,
+                        onBack = { navController.popBackStack() },
+                        onCameraClick = { launchDocCamera() },
+                        onGalleryClick = { launchDocGallery() },
+                        onFilesClick = { launchDocFiles() },
+                        onReplacePageClick = { docId -> launchDocGallery(replaceId = docId) },
+                        onContinueToScanEnhance = { navController.navigate(Routes.DOC_SCAN_ENHANCE) },
+                        onSkipToCombine = { navController.navigate(Routes.DOC_COMBINE) }
+                    )
+                }
+
+                composable(Routes.DOC_SCAN_ENHANCE) {
+                    DocScanEnhanceScreen(
+                        uiState = docUiState,
+                        viewModel = docViewModel,
+                        onBack = { navController.popBackStack() },
+                        onProceedToCombine = { navController.navigate(Routes.DOC_COMBINE) }
+                    )
+                }
+
+                composable(Routes.DOC_COMBINE) {
+                    DocCombineEditorScreen(
+                        uiState = docUiState,
+                        viewModel = docViewModel,
+                        onBack = { navController.popBackStack() },
+                        onAddMoreDocuments = { launchDocGallery() },
+                        onEditDocumentScan = { docId ->
+                            docViewModel.selectDocument(docId)
+                            navController.navigate(Routes.DOC_SCAN_ENHANCE)
+                        },
+                        onProceedToPreviewPrint = { navController.navigate(Routes.DOC_PREVIEW_PRINT) }
+                    )
+                }
+
+                composable(Routes.DOC_PREVIEW_PRINT) {
+                    DocPreviewPrintScreen(
+                        uiState = docUiState,
+                        viewModel = docViewModel,
+                        onBack = { navController.popBackStack() },
+                        onLaunchShareIntent = { launchShareIntent(it) }
+                    )
+                }
             }
 
             // Global Snackbar Host
@@ -341,8 +499,10 @@ fun SmartIdPrintApp(
                     .padding(bottom = 84.dp, start = 16.dp, end = 16.dp)
             )
 
-            // Busy / Export Progress Overlay
-            if (uiState.isBusy) {
+            // Busy / Export Progress Overlay (shared by Passport & Document Scanner)
+            val isAnyBusy = uiState.isBusy || docUiState.isBusy
+            val activeBusyMessage = uiState.busyMessage ?: docUiState.busyMessage
+            if (isAnyBusy) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -361,7 +521,7 @@ fun SmartIdPrintApp(
                         ) {
                             CircularProgressIndicator()
                             Text(
-                                text = uiState.busyMessage ?: "Processing...",
+                                text = activeBusyMessage ?: "Processing...",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }

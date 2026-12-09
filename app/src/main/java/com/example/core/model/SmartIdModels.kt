@@ -158,12 +158,26 @@ data class PhotoBorderSettings(
     }
 }
 
+enum class CuttingGuideMode(val label: String, val shortDesc: String) {
+    ORIGINAL("Original", "Classic corner marks around each photo"),
+    CENTER_GAP("Center-Gap", "Cut lines centered in white spacing between photos"),
+    EXACT_SIZE("Exact-Size", "Precision external trim marks on exact photo boundaries")
+}
+
+enum class CuttingLineStyle(val label: String) {
+    SOLID("Solid"),
+    DASHED("Dashed"),
+    DOTTED("Dotted")
+}
+
 @JsonClass(generateAdapter = true)
 data class CuttingGuideSettings(
     val enabled: Boolean = true,
+    val mode: CuttingGuideMode = CuttingGuideMode.ORIGINAL,
     val colorArgb: Long = 0xFF64748BL,
     val markLengthMm: Double = 2.5,
-    val strokeWidthMm: Double = 0.2
+    val strokeWidthMm: Double = 0.25,
+    val lineStyle: CuttingLineStyle = CuttingLineStyle.SOLID
 ) {
     companion object {
         val DEFAULT = CuttingGuideSettings()

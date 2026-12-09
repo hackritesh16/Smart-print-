@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -47,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,6 +58,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +78,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.core.model.SavedPresetData
 import com.example.core.model.SavedProjectData
+import com.example.core.scanner.DocumentProjectData
 import com.example.core.units.UnitConverter
 import com.example.ui.viewmodel.SmartIdUiState
 import java.io.File
@@ -87,26 +96,35 @@ fun HomeScreen(
     onLaunchCamera: () -> Unit,
     onImportFiles: () -> Unit,
     onOpenShopMode: () -> Unit,
+    onOpenDocScanner: () -> Unit,
     onOpenCalibration: () -> Unit,
     onContinueActiveSheet: () -> Unit,
     onApplyPreset: (SavedPresetData) -> Unit,
     onOpenProject: (SavedProjectData) -> Unit,
     onDuplicateProject: (SavedProjectData) -> Unit,
     onDeleteProject: (SavedProjectData) -> Unit,
-    onClearRecentHistory: () -> Unit
+    onClearRecentHistory: () -> Unit,
+    docProjects: List<DocumentProjectData> = emptyList(),
+    onOpenDocProject: (DocumentProjectData) -> Unit = {},
+    onRenameDocProject: (Long, String) -> Unit = { _, _ -> },
+    onDuplicateDocProject: (DocumentProjectData) -> Unit = {},
+    onDeleteDocProject: (DocumentProjectData) -> Unit = {}
 ) {
+    var renamingDocProject by remember { mutableStateOf<DocumentProjectData?>(null) }
+    var renameDocText by remember { mutableStateOf("") }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
                         Text(
-                            text = "Smart ID Print",
+                            text = "Smart Print",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Passport Photo Sheet Studio",
+                            text = "Passport Photo & Document Print Studio",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -246,6 +264,59 @@ fun HomeScreen(
                     }
                 }
 
+                // Document Scan & Combine Feature Card
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_doc_scanner_card")
+                            .clickable(onClick = onOpenDocScanner),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.DocumentScanner,
+                                        contentDescription = "Document Scan & Combine",
+                                        tint = MaterialTheme.colorScheme.onSecondary
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Document Scan & Combine",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = "Scan, adjust & print multiple documents on one sheet.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "Open Document Scan & Combine",
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+
                 // Quick Presets Strip
                 if (uiState.presets.isNotEmpty()) {
                     item {
@@ -312,6 +383,28 @@ fun HomeScreen(
                             onOpen = { onOpenProject(project) },
                             onDuplicate = { onDuplicateProject(project) },
                             onDelete = { onDeleteProject(project) }
+                        )
+                    }
+                }
+
+                // Saved Document Combine Projects Section
+                if (docProjects.isNotEmpty()) {
+                    item {
+                        SectionHeaderRow(
+                            icon = Icons.Default.DocumentScanner,
+                            title = "Document Combine Projects (${docProjects.size})"
+                        )
+                    }
+                    items(docProjects, key = { "docproj_${it.id}" }) { docProject ->
+                        DocumentProjectRowCard(
+                            project = docProject,
+                            onOpen = { onOpenDocProject(docProject) },
+                            onRename = {
+                                renamingDocProject = docProject
+                                renameDocText = docProject.name
+                            },
+                            onDuplicate = { onDuplicateDocProject(docProject) },
+                            onDelete = { onDeleteDocProject(docProject) }
                         )
                     }
                 }
@@ -384,6 +477,39 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    val targetRename = renamingDocProject
+    if (targetRename != null) {
+        AlertDialog(
+            onDismissRequest = { renamingDocProject = null },
+            title = { Text("Rename Document Project") },
+            text = {
+                OutlinedTextField(
+                    value = renameDocText,
+                    onValueChange = { renameDocText = it },
+                    label = { Text("Project Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRenameDocProject(targetRename.id, renameDocText)
+                        renamingDocProject = null
+                    },
+                    enabled = renameDocText.isNotBlank()
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingDocProject = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -727,6 +853,100 @@ private fun ProjectRowCard(
                     imageVector = Icons.Default.DeleteOutline,
                     contentDescription = "Delete project",
                     modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocumentProjectRowCard(
+    project: DocumentProjectData,
+    onOpen: () -> Unit,
+    onRename: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val thumbPath = project.documents.firstOrNull()?.sourceImagePath
+    val dateStr = SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(project.updatedAt))
+
+    OutlinedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .testTag("doc_project_card_${project.id}"),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                if (thumbPath != null && File(thumbPath).exists()) {
+                    AsyncImage(
+                        model = File(thumbPath),
+                        contentDescription = project.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.DocumentScanner,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = project.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${project.documents.size} doc(s) • ${project.totalPages} sheet(s) • ${project.config.layoutMode.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = dateStr,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            IconButton(onClick = onRename) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Rename document project",
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(onClick = onDuplicate) {
+                Icon(
+                    imageVector = Icons.Default.ContentCopy,
+                    contentDescription = "Duplicate document project",
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    imageVector = Icons.Default.DeleteOutline,
+                    contentDescription = "Delete document project",
+                    modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.error
                 )
             }

@@ -3,18 +3,21 @@ package com.example.core.export
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import com.example.core.imaging.PhotoEditProcessor
+import com.example.core.layout.CuttingGuideGeometry
 import com.example.core.layout.LayoutPage
 import com.example.core.layout.PlacedPhotoSlot
 import com.example.core.layout.SheetLayoutResult
 import com.example.core.model.BorderMode
 import com.example.core.model.CalibrationProfile
 import com.example.core.model.CustomerPhotoItem
+import com.example.core.model.CuttingLineStyle
 import com.example.core.model.PrintSheetConfig
 import com.example.core.units.UnitConverter
 import java.io.File
@@ -287,10 +290,22 @@ object SheetRenderer {
             color = border.colorArgb.toInt()
             style = Paint.Style.FILL
         }
+        val guideStrokePx = (guides.strokeWidthMm * unitsPerMm).toFloat().coerceAtLeast(0.5f)
         val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = guides.colorArgb.toInt()
             style = Paint.Style.STROKE
-            strokeWidth = (guides.strokeWidthMm * unitsPerMm).toFloat().coerceAtLeast(0.5f)
+            strokeWidth = guideStrokePx
+            pathEffect = when (guides.lineStyle) {
+                CuttingLineStyle.SOLID -> null
+                CuttingLineStyle.DASHED -> DashPathEffect(
+                    floatArrayOf((2.2 * unitsPerMm).toFloat(), (1.4 * unitsPerMm).toFloat()),
+                    0f
+                )
+                CuttingLineStyle.DOTTED -> DashPathEffect(
+                    floatArrayOf(guideStrokePx.coerceAtLeast(1f), (1.2 * unitsPerMm).toFloat()),
+                    0f
+                )
+            }
         }
 
         for (slot in page.slots) {
@@ -364,15 +379,18 @@ object SheetRenderer {
                     canvas.drawRect(strokeRect, borderPaint)
                 }
             }
+        }
 
-            // 4. Cutting guides (kept strictly outside/separate from photo borders)
-            if (guides.enabled) {
-                drawCornerCuttingGuides(
-                    canvas = canvas,
-                    rect = outerRect,
-                    markLen = (guides.markLengthMm * unitsPerMm).toFloat(),
-                    offset = (0.35 * unitsPerMm).toFloat(),
-                    paint = guidePaint
+        // 4. Cutting guides (Original, Center-Gap, or Exact-Size Trim) via unified millimeter geometry
+        if (guides.enabled) {
+            val guidePlan = CuttingGuideGeometry.computeForPage(page, config)
+            for (seg in guidePlan.segments) {
+                canvas.drawLine(
+                    (seg.x1Mm * unitsPerMm).toFloat(),
+                    (seg.y1Mm * unitsPerMm).toFloat(),
+                    (seg.x2Mm * unitsPerMm).toFloat(),
+                    (seg.y2Mm * unitsPerMm).toFloat(),
+                    guidePaint
                 )
             }
         }
