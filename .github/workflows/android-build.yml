@@ -58,7 +58,8 @@ jobs:
           ./gradlew :app:testDebugUnitTest \
             --tests com.example.FeatureUpgradeMathUnitTest \
             --tests com.example.SmartIdLayoutAcceptanceTest \
-            --tests com.example.ExampleUnitTest
+            --tests com.example.ExampleUnitTest \
+            --tests com.example.PrintInitiationTest
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug

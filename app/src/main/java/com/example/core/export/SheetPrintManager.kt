@@ -1,5 +1,6 @@
 package com.example.core.export
 
+import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -9,6 +10,7 @@ import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
+import android.util.Log
 import com.example.core.layout.SheetLayoutResult
 import com.example.core.model.CalibrationProfile
 import com.example.core.model.CustomerPhotoItem
@@ -26,7 +28,9 @@ import java.io.FileOutputStream
  */
 class SheetPrintManager(private val context: Context) {
 
+    /** [activity] must be the foreground Activity: PrintManager.print() rejects any other context. */
     fun printSheet(
+        activity: Activity,
         jobName: String,
         layout: SheetLayoutResult,
         config: PrintSheetConfig,
@@ -36,7 +40,7 @@ class SheetPrintManager(private val context: Context) {
         require(layout.isValid && layout.pages.isNotEmpty()) {
             layout.errorMessage ?: "Nothing to print."
         }
-        val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+        val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
             ?: error("Android Print Service is unavailable on this device.")
 
         val mediaSize = resolvePrintMediaSize(config)
@@ -55,14 +59,18 @@ class SheetPrintManager(private val context: Context) {
             customersById = customersById,
             calibration = calibration
         )
-        printManager.print(jobName, adapter, attributes)
-    }
+        checkNotNull(printManager.print(jobName, adapter, attributes)) {
+            "Android did not create a print job."
+        }
+        Unit
+    }.onFailure { Log.e(TAG, "Could not start print job \"$jobName\"", it) }
 
     fun printCalibrationSheet(
+        activity: Activity,
         config: PrintSheetConfig,
         calibration: CalibrationProfile
     ): Result<Unit> = runCatching {
-        val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+        val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
             ?: error("Android Print Service is unavailable on this device.")
 
         val mediaSize = resolvePrintMediaSize(config)
@@ -80,10 +88,15 @@ class SheetPrintManager(private val context: Context) {
             printerName = calibration.printerName,
             referenceLengthMm = calibration.referenceLengthMm
         )
-        printManager.print("Smart ID Print — Calibration Sheet", adapter, attributes)
-    }
+        checkNotNull(printManager.print("Smart ID Print — Calibration Sheet", adapter, attributes)) {
+            "Android did not create a print job."
+        }
+        Unit
+    }.onFailure { Log.e(TAG, "Could not start calibration sheet print job", it) }
 
     companion object {
+        private const val TAG = "SheetPrintManager"
+
         fun resolvePrintMediaSize(config: PrintSheetConfig): PrintAttributes.MediaSize {
             val base = when (config.paperPresetId) {
                 PaperSizePreset.A4.id -> PrintAttributes.MediaSize.ISO_A4
@@ -177,6 +190,7 @@ private class SmartIdPrintDocumentAdapter(
             }
             callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
         } catch (e: Exception) {
+            Log.e("SheetPrintManager", "Failed to render print document", e)
             callback.onWriteFailed(e.message ?: "Failed to prepare print document.")
         }
     }
@@ -242,6 +256,7 @@ private class CalibrationPrintAdapter(
             }
             callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
         } catch (e: Exception) {
+            Log.e("SheetPrintManager", "Failed to render calibration sheet", e)
             callback.onWriteFailed(e.message ?: "Calibration print failed.")
         }
     }
