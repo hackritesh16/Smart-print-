@@ -23,11 +23,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -55,11 +55,7 @@ jobs:
 
       - name: Run core unit tests
         run: |
-          ./gradlew :app:testDebugUnitTest \
-            --tests com.example.FeatureUpgradeMathUnitTest \
-            --tests com.example.SmartIdLayoutAcceptanceTest \
-            --tests com.example.ExampleUnitTest \
-            --tests com.example.PrintInitiationTest
+          ./gradlew :app:testDebugUnitTest --continue
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug
