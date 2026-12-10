@@ -1,5 +1,6 @@
 package com.example.core.scanner
 
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -21,6 +22,7 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.provider.MediaStore
+import android.util.Log
 import androidx.core.content.FileProvider
 import com.example.core.export.ExportFormat
 import com.example.core.export.ExportOutcome
@@ -271,14 +273,16 @@ class DocumentExportAndPrintManager(private val context: Context) {
         }
     }
 
+    /** [activity] must be the foreground Activity: PrintManager.print() rejects any other context. */
     fun printCombinedDocuments(
+        activity: Activity,
         jobName: String,
         result: DocumentCombineResult,
         config: DocumentSheetConfig,
         documentsById: Map<String, ScannedDocumentPage>
     ): Result<Unit> = runCatching {
         require(result.isValid && result.totalPages > 0) { result.errorMessage ?: "No document pages to print." }
-        val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+        val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
             ?: error("Android Print Service is unavailable.")
 
         val mediaSize = resolveMediaSize(config)
@@ -296,8 +300,9 @@ class DocumentExportAndPrintManager(private val context: Context) {
             config = config,
             documentsById = documentsById
         )
-        printManager.print(jobName, adapter, attrs)
-    }
+        checkNotNull(printManager.print(jobName, adapter, attrs)) { "Android did not create a print job." }
+        Unit
+    }.onFailure { Log.e("DocumentPrintManager", "Could not start print job \"$jobName\"", it) }
 
     fun buildShareIntent(outcome: ExportOutcome): Intent {
         val intent = if (outcome.shareUris.size == 1) {
@@ -415,6 +420,7 @@ private class CombinedDocPrintAdapter(
             }
             callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
         } catch (e: Exception) {
+            Log.e("DocumentPrintManager", "Failed to render combined document", e)
             callback.onWriteFailed(e.message ?: "Failed to prepare combined document for printing.")
         }
     }

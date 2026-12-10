@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -679,14 +680,19 @@ class DocumentScannerViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    fun printNow() {
+    fun printNow(activity: Activity?) {
         val state = _uiState.value
         if (!state.combineResult.isValid || state.combineResult.totalPages <= 0) {
             postMessage(state.combineResult.errorMessage ?: "Add documents before printing.")
             return
         }
         val map = state.documents.associateBy { it.id }
+        if (activity == null) {
+            postMessage(NO_ACTIVITY_PRINT_MESSAGE)
+            return
+        }
         val res = exportAndPrintManager.printCombinedDocuments(
+            activity = activity,
             jobName = "SmartPrint_Docs_${state.documents.size}pages",
             result = state.combineResult,
             config = state.config,
@@ -695,7 +701,7 @@ class DocumentScannerViewModel(application: Application) : AndroidViewModel(appl
         if (res.isSuccess) {
             saveDocumentProject("Print — ${state.documents.size} doc(s) (${state.combineResult.totalPages} sheet)", asRecentPrint = true)
         } else {
-            postMessage(res.exceptionOrNull()?.message ?: "Unable to start Android Print Service.")
+            postMessage(printFailureMessage(res.exceptionOrNull()))
         }
     }
 

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -535,7 +536,12 @@ fun SmartIdPrintApp(
                     activeProfile = uiState.activeCalibration ?: CalibrationProfile(),
                     paperWidthMm = uiState.config.effectivePaperWidthMm,
                     paperHeightMm = uiState.config.effectivePaperHeightMm,
-                    onPrintTestSheet = { viewModel.printCalibrationSheet() },
+                    onPrintTestSheet = {
+                        // A toast as well: the snackbar sits behind this dialog.
+                        viewModel.printCalibrationSheet(context.findActivity())?.let { error ->
+                            Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                        }
+                    },
                     onSaveCalibration = { viewModel.saveCalibration(it) },
                     onDismiss = { showCalibrationDialog = false }
                 )

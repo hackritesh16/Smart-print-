@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -633,13 +634,14 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun printCalibrationSheet() {
+    /** Returns the failure text, or null when the print dialog was requested successfully. */
+    fun printCalibrationSheet(activity: Activity?): String? {
+        if (activity == null) return NO_ACTIVITY_PRINT_MESSAGE.also(::postMessage)
         val state = _uiState.value
         val calib = state.activeCalibration ?: CalibrationProfile()
-        val result = printManager.printCalibrationSheet(state.config, calib)
-        if (result.isFailure) {
-            postMessage(result.exceptionOrNull()?.message ?: "Could not open print dialog.")
-        }
+        val error = printManager.printCalibrationSheet(activity, state.config, calib).exceptionOrNull()
+            ?: return null
+        return printFailureMessage(error).also(::postMessage)
     }
 
     // Export & Print
@@ -698,7 +700,7 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun printNow() {
+    fun printNow(activity: Activity?) {
         val state = _uiState.value
         if (!state.layout.isValid || state.layout.pages.isEmpty()) {
             postMessage(state.layout.errorMessage ?: "Add a photo before printing.")
@@ -706,7 +708,12 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
         }
         val jobName = "SmartIDPrint_${state.layout.totalCopiesPlaced}x_${state.config.photoWidthMm.toInt()}x${state.config.photoHeightMm.toInt()}mm"
         val map = state.customers.associateBy { it.id }
+        if (activity == null) {
+            postMessage(NO_ACTIVITY_PRINT_MESSAGE)
+            return
+        }
         val result = printManager.printSheet(
+            activity = activity,
             jobName = jobName,
             layout = state.layout,
             config = state.config,
@@ -719,7 +726,7 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
                 asRecentPrint = true
             )
         } else {
-            postMessage(result.exceptionOrNull()?.message ?: "Unable to start Android Print Service.")
+            postMessage(printFailureMessage(result.exceptionOrNull()))
         }
     }
 

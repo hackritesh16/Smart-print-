@@ -64,11 +64,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.export.ExportFormat
 import com.example.core.units.UnitConverter
+import com.example.ui.findActivity
 import com.example.ui.viewmodel.DocumentScannerUiState
 import com.example.ui.viewmodel.DocumentScannerViewModel
 
@@ -80,6 +82,7 @@ fun DocPreviewPrintScreen(
     onBack: () -> Unit,
     onLaunchShareIntent: (Intent) -> Unit
 ) {
+    val context = LocalContext.current
     val cfg = uiState.config
     val result = uiState.combineResult
     val unit = cfg.displayUnit
@@ -236,7 +239,7 @@ fun DocPreviewPrintScreen(
                 // Primary Print Now Button
                 item {
                     Button(
-                        onClick = { viewModel.printNow() },
+                        onClick = { viewModel.printNow(context.findActivity()) },
                         enabled = result.isValid && !uiState.isBusy && result.totalPages > 0,
                         modifier = Modifier
                             .fillMaxWidth()
