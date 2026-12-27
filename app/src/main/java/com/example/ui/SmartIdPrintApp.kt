@@ -87,7 +87,7 @@ fun SmartIdPrintApp(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val docUiState by docViewModel.uiState.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
-    val isDark = uiState.darkThemeOverride ?: systemDark
+    val isDark = uiState.darkThemeOverride ?: true
     val navController = rememberNavController()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }

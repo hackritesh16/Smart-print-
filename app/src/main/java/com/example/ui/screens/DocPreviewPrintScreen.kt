@@ -70,6 +70,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.core.export.ExportFormat
 import com.example.core.units.UnitConverter
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import com.example.ui.components.AuroraGlassBackground
+import com.example.ui.components.NeonGradientButton
 import com.example.ui.findActivity
 import com.example.ui.viewmodel.DocumentScannerUiState
 import com.example.ui.viewmodel.DocumentScannerViewModel
@@ -161,19 +164,17 @@ fun DocPreviewPrintScreen(
                         }
                     }
 
-                    Button(
-                        onClick = { viewModel.printNow(context.findActivity()) },
+                    NeonGradientButton(
+                        text = "Print Now",
+                        leadingIcon = Icons.Default.Print,
+                        trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         enabled = result.isValid && !uiState.isBusy && result.totalPages > 0,
+                        onClick = { viewModel.printNow(context.findActivity()) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
                             .testTag("doc_print_now_button"),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Default.Print, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Print Now", fontWeight = FontWeight.Bold)
-                    }
+                        height = 54.dp
+                    )
 
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
@@ -269,11 +270,11 @@ fun DocPreviewPrintScreen(
             }
 
             // Pinned full-height darkroom preview canvas — zero scroll clash with pan/zoom!
-            Box(
+            AuroraGlassBackground(
+                isDark = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .background(Color(0xFF101926))
                     .clipToBounds()
                     .onSizeChanged { canvasSize = it }
                     .pointerInput(Unit) {

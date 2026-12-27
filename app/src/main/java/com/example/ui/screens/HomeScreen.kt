@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,17 +14,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
@@ -34,29 +38,22 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,28 +62,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.R
 import com.example.core.model.SavedPresetData
 import com.example.core.model.SavedProjectData
 import com.example.core.scanner.DocumentProjectData
 import com.example.core.units.UnitConverter
+import com.example.ui.components.AuroraGlassBackground
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassIconCircle
+import com.example.ui.components.GlassStatusPill
+import com.example.ui.components.GlassTokens
+import com.example.ui.components.NeonGradientIconBadge
+import com.example.ui.components.NeonSmartPrintWordmark
+import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.NeonElectricBlue
+import com.example.ui.theme.NeonEmerald
+import com.example.ui.theme.NeonPurple
+import com.example.ui.theme.NeonViolet
 import com.example.ui.viewmodel.SmartIdUiState
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     uiState: SmartIdUiState,
@@ -112,194 +119,219 @@ fun HomeScreen(
 ) {
     var renamingDocProject by remember { mutableStateOf<DocumentProjectData?>(null) }
     var renameDocText by remember { mutableStateOf("") }
+    val hasActiveSession = uiState.customers.isNotEmpty()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Print,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondary,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "Smart Print",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.tertiaryContainer
-                                ) {
-                                    Text(
-                                        text = "OFFLINE",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Passport Photo & A4 Studio",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onOpenCalibration,
-                        modifier = Modifier.testTag("home_calibration_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Straighten,
-                            contentDescription = "Print Calibration"
-                        )
-                    }
-                    IconButton(
-                        onClick = onToggleTheme,
-                        modifier = Modifier.testTag("home_theme_toggle")
-                    ) {
-                        Icon(
-                            imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                            contentDescription = "Toggle theme"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
-        }
-    ) { innerPadding ->
+    AuroraGlassBackground(isDark = isDarkTheme) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .statusBarsPadding()
+                .navigationBarsPadding(),
             contentAlignment = Alignment.TopCenter
         ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 720.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. Primary Hero Card — Passport Photo Studio
-                item {
-                    StudioHeroCard(
-                        hasActiveSession = uiState.customers.isNotEmpty(),
-                        activeCopies = uiState.layout.totalCopiesPlaced,
-                        activePages = uiState.layout.totalPages,
-                        onSelectPhoto = onSelectPhoto,
-                        onContinueActiveSheet = onContinueActiveSheet
-                    )
-                }
-
-                // 2. Core Workflows Bento Grid (Scan & Combine + Shop Mode side-by-side)
+                // 1. Liquid Glass Brand Header
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        StudioBentoCard(
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_doc_scanner_card"),
-                            icon = Icons.Default.DocumentScanner,
-                            badgeBg = MaterialTheme.colorScheme.secondary,
-                            badgeFg = MaterialTheme.colorScheme.onSecondary,
-                            title = "Scan & Combine",
-                            subtitle = "A4 multi-page docs with edge crop & filters",
-                            onClick = onOpenDocScanner
-                        )
-                        StudioBentoCard(
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_shop_mode_card"),
-                            icon = Icons.Default.Groups,
-                            badgeBg = MaterialTheme.colorScheme.primary,
-                            badgeFg = MaterialTheme.colorScheme.onPrimary,
-                            title = "Shop Mode",
-                            subtitle = "Batch multiple customers on one sheet",
-                            onClick = onOpenShopMode
-                        )
-                    }
-                }
-
-                // 3. Quick Import Actions (Camera & Files)
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        StudioActionTile(
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_camera_card"),
-                            icon = Icons.Default.CameraAlt,
-                            title = "Camera",
-                            subtitle = "Capture portrait",
-                            onClick = onLaunchCamera
-                        )
-                        StudioActionTile(
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_files_card"),
-                            icon = Icons.Default.FolderOpen,
-                            title = "Files",
-                            subtitle = "JPG, PNG, WebP",
-                            onClick = onImportFiles
-                        )
-                    }
-                }
-
-                // 4. Studio Presets Strip
-                if (uiState.presets.isNotEmpty()) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .shadow(10.dp, RoundedCornerShape(14.dp), ambientColor = NeonCyan, spotColor = NeonViolet)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(GlassTokens.neonCtaBrush)
+                                    .border(1.dp, Color.White.copy(alpha = 0.40f), RoundedCornerShape(14.dp)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                SectionHeaderRow(
-                                    icon = Icons.Default.Tune,
-                                    title = "Studio Presets"
+                                Icon(
+                                    imageVector = Icons.Default.Print,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(25.dp)
                                 )
+                            }
+                            Column {
+                                NeonSmartPrintWordmark()
                                 Text(
-                                    text = "Tap to load",
+                                    text = "Print Smart. Work Smart.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                        }
 
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GlassIconCircle(
+                                icon = Icons.Default.Straighten,
+                                contentDescription = "Print Calibration",
+                                onClick = onOpenCalibration,
+                                tint = NeonCyan,
+                                modifier = Modifier.testTag("home_calibration_button")
+                            )
+                            GlassIconCircle(
+                                icon = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = "Toggle theme",
+                                onClick = onToggleTheme,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.testTag("home_theme_toggle")
+                            )
+                        }
+                    }
+                }
+
+                // 2. Hero Welcome Line
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Smart Print Studio",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "300 DPI • Millimetre-accurate • 100% offline",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // 3. 2×2 Liquid Glass Neon Bento Grid (matching reference!)
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            NeonGlassTile(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_select_photo_button"),
+                                icon = Icons.Default.PhotoLibrary,
+                                title = "Photo Print",
+                                subtitle = "Passport sheets",
+                                startColor = NeonCyan,
+                                endColor = NeonElectricBlue,
+                                borderBrush = GlassTokens.cyanBorder,
+                                onClick = onSelectPhoto
+                            )
+                            NeonGlassTile(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_doc_scanner_card"),
+                                icon = Icons.Default.DocumentScanner,
+                                title = "Scan & Combine",
+                                subtitle = "A4 docs & crop",
+                                startColor = NeonElectricBlue,
+                                endColor = NeonCyan,
+                                borderBrush = GlassTokens.cyanVioletBorder,
+                                onClick = onOpenDocScanner
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            NeonGlassTile(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_shop_mode_card"),
+                                icon = Icons.Default.Groups,
+                                title = "Shop Mode",
+                                subtitle = "Batch customers",
+                                startColor = NeonPurple,
+                                endColor = NeonViolet,
+                                borderBrush = GlassTokens.violetBorder,
+                                onClick = onOpenShopMode
+                            )
+                            NeonGlassTile(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_camera_card"),
+                                icon = Icons.Default.CameraAlt,
+                                title = "Camera",
+                                subtitle = "Capture portrait",
+                                startColor = NeonCyan,
+                                endColor = NeonPurple,
+                                borderBrush = GlassTokens.cyanBorder,
+                                onClick = onLaunchCamera
+                            )
+                        }
+                    }
+                }
+
+                // 4. Connected / Active Session Glass Banner (matching reference HP card!)
+                item {
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (hasActiveSession) Modifier.testTag("home_continue_sheet_button")
+                                else Modifier.testTag("home_files_card")
+                            ),
+                        shape = RoundedCornerShape(20.dp),
+                        borderBrush = GlassTokens.cyanVioletBorder,
+                        borderWidth = 1.4.dp,
+                        onClick = if (hasActiveSession) onContinueActiveSheet else onImportFiles
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            NeonGradientIconBadge(
+                                icon = if (hasActiveSession) Icons.Default.Print else Icons.Default.FolderOpen,
+                                startColor = if (hasActiveSession) NeonEmerald else NeonCyan,
+                                endColor = NeonElectricBlue,
+                                size = 50.dp,
+                                iconSize = 24.dp
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                items(uiState.presets, key = { it.id }) { preset ->
-                                    PresetQuickCard(
-                                        preset = preset,
-                                        onClick = { onApplyPreset(preset) }
+                                GlassStatusPill(
+                                    text = if (hasActiveSession) "Active Sheet • Ready" else "Offline Engine • Ready",
+                                    dotColor = NeonEmerald
+                                )
+                                Text(
+                                    text = if (hasActiveSession) {
+                                        "${uiState.layout.totalCopiesPlaced} copies across ${uiState.layout.totalPages} page(s)"
+                                    } else {
+                                        "Import JPG, PNG, WebP files"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.12f),
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        tint = NeonCyan,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
@@ -307,19 +339,101 @@ fun HomeScreen(
                     }
                 }
 
-                // 5. Saved Projects Section
+                // Quick Files chip when active session occupies the banner above
+                if (hasActiveSession) {
+                    item {
+                        GlassCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_files_card"),
+                            shape = RoundedCornerShape(16.dp),
+                            borderBrush = GlassTokens.subtleGlassBorder,
+                            onClick = onImportFiles
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.FolderOpen,
+                                    contentDescription = null,
+                                    tint = NeonCyan,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    "Import Files (JPG, PNG, WebP)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 5. Studio Presets Strip
+                if (uiState.presets.isNotEmpty()) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SectionHeaderRow(icon = Icons.Default.Tune, title = "Studio Presets")
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(uiState.presets, key = { it.id }) { preset ->
+                                    GlassCard(
+                                        modifier = Modifier
+                                            .width(196.dp)
+                                            .testTag("preset_card_${preset.id}"),
+                                        shape = RoundedCornerShape(16.dp),
+                                        borderBrush = GlassTokens.subtleGlassBorder,
+                                        onClick = { onApplyPreset(preset) }
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = preset.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = UnitConverter.formatDimensions(preset.config.photoWidthMm, preset.config.photoHeightMm, preset.config.displayUnit),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = NeonCyan
+                                            )
+                                            Text(
+                                                text = "Paper ${UnitConverter.formatDimensions(preset.config.effectivePaperWidthMm, preset.config.effectivePaperHeightMm, preset.config.displayUnit)}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 6. Saved Projects Section
                 item {
                     SectionHeaderRow(
                         icon = Icons.Default.FolderOpen,
                         title = "Saved Projects (${uiState.savedProjectsList.size})"
                     )
                 }
-
                 if (uiState.savedProjectsList.isEmpty()) {
                     item {
-                        EmptySectionPlaceholder(
-                            message = "Saved studio layouts appear here for one-tap reopening."
-                        )
+                        EmptyGlassPlaceholder("Saved studio layouts appear here for one-tap reopening.")
                     }
                 } else {
                     items(uiState.savedProjectsList, key = { "proj_${it.id}" }) { project ->
@@ -332,7 +446,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 6. Saved Document Combine Projects
+                // 7. Document Combine Projects
                 if (docProjects.isNotEmpty()) {
                     item {
                         SectionHeaderRow(
@@ -354,7 +468,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 7. Recent Prints Section
+                // 8. Recent Prints Section
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -370,17 +484,14 @@ fun HomeScreen(
                                 onClick = onClearRecentHistory,
                                 modifier = Modifier.testTag("clear_history_button")
                             ) {
-                                Text("Clear")
+                                Text("Clear", color = NeonCyan)
                             }
                         }
                     }
                 }
-
                 if (uiState.recentPrintsList.isEmpty()) {
                     item {
-                        EmptySectionPlaceholder(
-                            message = "Printed and exported sheets appear here automatically."
-                        )
+                        EmptyGlassPlaceholder("Printed and exported sheets appear here automatically.")
                     }
                 } else {
                     items(uiState.recentPrintsList, key = { "recent_${it.id}" }) { project ->
@@ -393,7 +504,7 @@ fun HomeScreen(
                     }
                 }
 
-                // 8. Discreet Offline Privacy Footer
+                // 9. Discreet Offline Footer
                 item {
                     Row(
                         modifier = Modifier
@@ -403,21 +514,33 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Lock,
+                            Icons.Default.Lock,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(14.dp)
+                            tint = NeonEmerald,
+                            modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "100% offline • Customer photos stay privately on device",
+                            text = "100% offline • Customer photos never leave this device",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
+
+            // Floating Liquid Glass Bottom Navigation Dock (matching reference!)
+            FloatingGlassBottomDock(
+                onHome = {},
+                onScan = onOpenDocScanner,
+                onQuickAction = onSelectPhoto,
+                onShop = onOpenShopMode,
+                onCalibrate = onOpenCalibration,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .widthIn(max = 520.dp)
+            )
         }
     }
 
@@ -442,310 +565,153 @@ fun HomeScreen(
                         renamingDocProject = null
                     },
                     enabled = renameDocText.isNotBlank()
-                ) {
-                    Text("Save")
-                }
+                ) { Text("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { renamingDocProject = null }) {
-                    Text("Cancel")
-                }
+                TextButton(onClick = { renamingDocProject = null }) { Text("Cancel") }
             }
         )
     }
 }
 
 @Composable
-private fun StudioHeroCard(
-    hasActiveSession: Boolean,
-    activeCopies: Int,
-    activePages: Int,
-    onSelectPhoto: () -> Unit,
-    onContinueActiveSheet: () -> Unit
-) {
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, Color(0x33FFFFFF)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 208.dp)
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_studio_hero_1796789268084),
-                contentDescription = "Passport photo sheet precision studio preview",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xE60B172A),
-                                Color(0xCC1E3A5F)
-                            )
-                        )
-                    )
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        color = Color(0x2E60A5FA),
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, Color(0x4493C5FD))
-                    ) {
-                        Text(
-                            text = "300 DPI • MM-ACCURATE",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFDBEAFE),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
-                    }
-                    Text(
-                        text = "Print-Ready Passport Sheets",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Exact dimensions, smart cutting guides & direct Android print.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFCBD5E1)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        onClick = onSelectPhoto,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("home_select_photo_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color(0xFF0F172A)
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AddPhotoAlternate,
-                            contentDescription = null,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Select Photo",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    if (hasActiveSession) {
-                        FilledTonalButton(
-                            onClick = onContinueActiveSheet,
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("home_continue_sheet_button"),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = Color(0xFF2563EB),
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Print,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("${activeCopies}× (${activePages}p)")
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StudioBentoCard(
+private fun NeonGlassTile(
     modifier: Modifier = Modifier,
     icon: ImageVector,
-    badgeBg: Color,
-    badgeFg: Color,
     title: String,
     subtitle: String,
+    startColor: Color,
+    endColor: Color,
+    borderBrush: Brush,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = modifier
-            .heightIn(min = 132.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    GlassCard(
+        modifier = modifier.heightIn(min = 128.dp),
+        shape = RoundedCornerShape(22.dp),
+        borderBrush = borderBrush,
+        borderWidth = 1.25.dp,
+        onClick = onClick
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            NeonGradientIconBadge(
+                icon = icon,
+                startColor = startColor,
+                endColor = endColor,
+                size = 44.dp,
+                iconSize = 22.dp
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Bottom
             ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = badgeBg,
-                    modifier = Modifier.size(40.dp)
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.12f),
+                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
+                    modifier = Modifier.size(28.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = icon,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = null,
-                            tint = badgeFg,
-                            modifier = Modifier.size(21.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    minLines = 2,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }
 }
 
 @Composable
-private fun StudioActionTile(
-    modifier: Modifier,
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
+private fun FloatingGlassBottomDock(
+    onHome: () -> Unit,
+    onScan: () -> Unit,
+    onQuickAction: () -> Unit,
+    onShop: () -> Unit,
+    onCalibrate: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier
-            .heightIn(min = 60.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(999.dp),
+        borderBrush = GlassTokens.cyanVioletBorder,
+        borderWidth = 1.2.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier.size(36.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surface
+            DockItem(Icons.Default.Home, "Home", active = true, onClick = onHome)
+            DockItem(Icons.Default.DocumentScanner, "Scan", active = false, onClick = onScan)
+            // Center glowing neon orb action button
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .shadow(14.dp, CircleShape, ambientColor = NeonCyan, spotColor = NeonViolet)
+                    .clip(CircleShape)
+                    .background(GlassTokens.neonCtaBrush)
+                    .border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                    .clickable(onClick = onQuickAction),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                Icon(
+                    imageVector = Icons.Default.Bolt,
+                    contentDescription = "Quick Select Photo",
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp)
                 )
             }
+            DockItem(Icons.Default.Groups, "Shop", active = false, onClick = onShop)
+            DockItem(Icons.Default.Straighten, "Scale", active = false, onClick = onCalibrate)
         }
     }
 }
 
 @Composable
-private fun PresetQuickCard(
-    preset: SavedPresetData,
+private fun DockItem(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
     onClick: () -> Unit
 ) {
-    OutlinedCard(
+    val tint = if (active) NeonCyan else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
         modifier = Modifier
-            .width(196.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .testTag("preset_card_${preset.id}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = preset.name,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = UnitConverter.formatDimensions(preset.config.photoWidthMm, preset.config.photoHeightMm, preset.config.displayUnit),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
-            Text(
-                text = "Paper ${UnitConverter.formatDimensions(preset.config.effectivePaperWidthMm, preset.config.effectivePaperHeightMm, preset.config.displayUnit)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
     }
 }
 
@@ -762,22 +728,22 @@ private fun SectionHeaderRow(
             imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(17.dp),
-            tint = MaterialTheme.colorScheme.secondary
+            tint = NeonCyan
         )
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
         )
     }
 }
 
 @Composable
-private fun EmptySectionPlaceholder(message: String) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
+private fun EmptyGlassPlaceholder(message: String) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        borderBrush = GlassTokens.subtleGlassBorder
     ) {
         Text(
             text = message,
@@ -798,14 +764,13 @@ private fun ProjectRowCard(
     val thumbPath = project.customers.firstOrNull()?.imagePath
     val dateStr = SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(project.updatedAt))
 
-    OutlinedCard(
+    GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen)
             .testTag("project_card_${project.id}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(18.dp),
+        borderBrush = GlassTokens.subtleGlassBorder,
+        onClick = onOpen
     ) {
         Row(
             modifier = Modifier
@@ -817,8 +782,8 @@ private fun ProjectRowCard(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.linearGradient(listOf(NeonElectricBlue.copy(0.35f), NeonViolet.copy(0.35f)))),
                 contentAlignment = Alignment.Center
             ) {
                 if (thumbPath != null && File(thumbPath).exists()) {
@@ -829,11 +794,7 @@ private fun ProjectRowCard(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Icon(
-                        imageVector = Icons.Default.Print,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text("IMG", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -853,7 +814,7 @@ private fun ProjectRowCard(
                         )
                     }",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = NeonCyan
                 )
                 Text(
                     text = dateStr,
@@ -863,15 +824,11 @@ private fun ProjectRowCard(
             }
 
             IconButton(onClick = onDuplicate, modifier = Modifier.size(44.dp)) {
-                Icon(
-                    imageVector = Icons.Default.ContentCopy,
-                    contentDescription = "Duplicate project",
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate project", modifier = Modifier.size(18.dp))
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
                 Icon(
-                    imageVector = Icons.Default.DeleteOutline,
+                    Icons.Default.DeleteOutline,
                     contentDescription = "Delete project",
                     modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.error
@@ -892,14 +849,13 @@ private fun DocumentProjectRowCard(
     val thumbPath = project.documents.firstOrNull()?.sourceImagePath
     val dateStr = SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(project.updatedAt))
 
-    OutlinedCard(
+    GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen)
             .testTag("doc_project_card_${project.id}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(18.dp),
+        borderBrush = GlassTokens.subtleGlassBorder,
+        onClick = onOpen
     ) {
         Row(
             modifier = Modifier
@@ -911,8 +867,8 @@ private fun DocumentProjectRowCard(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFFEF4444).copy(0.45f), NeonPurple.copy(0.40f)))),
                 contentAlignment = Alignment.Center
             ) {
                 if (thumbPath != null && File(thumbPath).exists()) {
@@ -923,11 +879,7 @@ private fun DocumentProjectRowCard(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Icon(
-                        imageVector = Icons.Default.DocumentScanner,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text("A4", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -941,7 +893,7 @@ private fun DocumentProjectRowCard(
                 Text(
                     text = "${project.documents.size} doc(s) • ${project.totalPages} sheet(s) • ${project.config.layoutMode.label}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = NeonCyan
                 )
                 Text(
                     text = dateStr,
@@ -951,22 +903,14 @@ private fun DocumentProjectRowCard(
             }
 
             IconButton(onClick = onRename, modifier = Modifier.size(42.dp)) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Rename document project",
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Default.Edit, contentDescription = "Rename document project", modifier = Modifier.size(18.dp))
             }
             IconButton(onClick = onDuplicate, modifier = Modifier.size(42.dp)) {
-                Icon(
-                    imageVector = Icons.Default.ContentCopy,
-                    contentDescription = "Duplicate document project",
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate document project", modifier = Modifier.size(18.dp))
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(42.dp)) {
                 Icon(
-                    imageVector = Icons.Default.DeleteOutline,
+                    Icons.Default.DeleteOutline,
                     contentDescription = "Delete document project",
                     modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.error

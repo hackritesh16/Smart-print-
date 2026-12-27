@@ -15,11 +15,11 @@ private val LightColors = lightColorScheme(
     secondary = StudioCobalt,
     onSecondary = Color.White,
     secondaryContainer = StudioCobaltContainer,
-    onSecondaryContainer = Color(0xFF001D36),
+    onSecondaryContainer = Color(0xFF082F49),
     tertiary = StudioEmerald,
     onTertiary = Color.White,
     tertiaryContainer = StudioEmeraldContainer,
-    onTertiaryContainer = Color(0xFF002116),
+    onTertiaryContainer = Color(0xFF022C22),
     background = LightBackground,
     onBackground = LightOnSurface,
     surface = LightSurface,
@@ -34,17 +34,17 @@ private val LightColors = lightColorScheme(
 
 private val DarkColors = darkColorScheme(
     primary = DarkCyanPrimary,
-    onPrimary = Color(0xFF002F54),
+    onPrimary = Color(0xFF041C2C),
     primaryContainer = DarkCyanContainer,
-    onPrimaryContainer = Color(0xFFD6E4F8),
+    onPrimaryContainer = Color(0xFFCFFAFE),
     secondary = DarkSkySecondary,
-    onSecondary = Color(0xFF072B47),
-    secondaryContainer = Color(0xFF173A58),
-    onSecondaryContainer = Color(0xFFD9ECFF),
+    onSecondary = Color(0xFF1E1042),
+    secondaryContainer = Color(0xFF23184A),
+    onSecondaryContainer = Color(0xFFEDE9FE),
     tertiary = DarkMintTertiary,
-    onTertiary = Color(0xFF00382B),
+    onTertiary = Color(0xFF022C22),
     tertiaryContainer = DarkMintContainer,
-    onTertiaryContainer = Color(0xFFC8F7E5),
+    onTertiaryContainer = Color(0xFFA7F3D0),
     background = DarkBackground,
     onBackground = DarkOnSurface,
     surface = DarkSurface,
@@ -54,7 +54,7 @@ private val DarkColors = darkColorScheme(
     outline = DarkOutline,
     outlineVariant = DarkOutlineVariant,
     error = StudioErrorDark,
-    onError = Color(0xFF410002)
+    onError = Color(0xFF450A0A)
 )
 
 @Composable
