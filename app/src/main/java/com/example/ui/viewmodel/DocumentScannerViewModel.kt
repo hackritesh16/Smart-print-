@@ -332,6 +332,19 @@ class DocumentScannerViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
+    fun applyFilterToAllDocuments(mode: DocumentFilterMode) {
+        _uiState.update { state ->
+            if (state.documents.isEmpty()) return@update state
+            val updated = state.documents.map { doc ->
+                doc.copy(enhanceParams = doc.enhanceParams.copy(filterMode = mode))
+            }
+            state.copy(
+                documents = updated,
+                snackbarMessage = "Applied ${mode.label} to all ${updated.size} page(s)."
+            )
+        }
+    }
+
     fun updateEnhanceParams(documentId: String, transform: (DocumentEnhanceParams) -> DocumentEnhanceParams) {
         updateDocument(documentId) { doc ->
             doc.copy(enhanceParams = transform(doc.enhanceParams))

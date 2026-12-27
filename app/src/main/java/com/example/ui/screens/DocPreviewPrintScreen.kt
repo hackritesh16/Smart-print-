@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
 import android.content.Intent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,10 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -33,8 +34,6 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -58,15 +57,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.core.export.ExportFormat
 import com.example.core.units.UnitConverter
@@ -91,7 +91,9 @@ fun DocPreviewPrintScreen(
     val safePage = pageIndex.coerceIn(0, (result.totalPages - 1).coerceAtLeast(0))
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var showSaveDialog by remember { mutableStateOf(false) }
+    var showSummaryDialog by remember { mutableStateOf(false) }
     var projectName by remember(uiState.currentProjectName) { mutableStateOf(uiState.currentProjectName) }
 
     Scaffold(
@@ -101,7 +103,7 @@ fun DocPreviewPrintScreen(
                     Column {
                         Text("Preview & Print", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "${UnitConverter.formatDimensions(result.pageWidthMm, result.pageHeightMm, unit)} • ${result.totalPages} sheet(s)",
+                            text = "${UnitConverter.formatDimensions(result.pageWidthMm, result.pageHeightMm, unit)} • ${result.totalPages} sheet(s) • ${cfg.exportDpi} DPI",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -113,276 +115,267 @@ fun DocPreviewPrintScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showSummaryDialog = true }) {
+                        Icon(Icons.Default.Info, contentDescription = "Print details & tips")
+                    }
                     IconButton(onClick = { scale = 1f; offset = Offset.Zero }) {
                         Icon(Icons.Default.CenterFocusStrong, contentDescription = "Reset Zoom")
                     }
                 }
             )
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 720.dp),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                if (result.totalPages > 1) {
-                    item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items((0 until result.totalPages).toList()) { idx ->
-                                FilterChip(
-                                    selected = safePage == idx,
-                                    onClick = { pageIndex = idx; scale = 1f; offset = Offset.Zero },
-                                    label = { Text("Sheet ${idx + 1}") }
+        },
+        bottomBar = {
+            Surface(tonalElevation = 6.dp, shadowElevation = 8.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    uiState.lastExportOutcome?.let { outcome ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.8f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = "Saved ${outcome.format.label}: ${outcome.savedLocationDescription}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.weight(1f)
                                 )
-                            }
-                        }
-                    }
-                }
-
-                // Full-Page Zoom & Pan Preview
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(340.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xFF101926))
-                            .clipToBounds()
-                            .pointerInput(Unit) {
-                                detectTransformGestures { _, pan, zoom, _ ->
-                                    val next = (scale * zoom).coerceIn(1f, 4.5f)
-                                    scale = next
-                                    offset = if (next <= 1.01f) Offset.Zero else Offset(
-                                        (offset.x + pan.x).coerceIn(-500f * next, 500f * next),
-                                        (offset.y + pan.y).coerceIn(-500f * next, 500f * next)
-                                    )
+                                TextButton(
+                                    onClick = { onLaunchShareIntent(viewModel.exportAndPrintManager.buildShareIntent(outcome)) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Share", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer(
-                                    scaleX = scale,
-                                    scaleY = scale,
-                                    translationX = offset.x,
-                                    translationY = offset.y
-                                )
-                        ) {
-                            InteractiveDocumentSheetCanvas(
-                                pageIndex = safePage,
-                                result = result,
-                                config = cfg,
-                                documents = uiState.documents,
-                                selectedPlacementId = null,
-                                interactive = false
-                            )
-                        }
-                        Surface(
-                            color = Color(0xCC0F172A),
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(8.dp)
-                        ) {
-                            Text(
-                                text = "Pinch to zoom (${String.format("%.1f", scale)}×) • 300 DPI Exact Export Geometry",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFE2E8F0),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
                         }
                     }
-                }
 
-                // Paper & Printed Document Dimensions Confirmation Summary
-                item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text("Paper & Final Printed Dimensions", style = MaterialTheme.typography.titleMedium)
-                            DocSummaryRow(
-                                "Paper",
-                                "${UnitConverter.formatDimensions(result.pageWidthMm, result.pageHeightMm, unit)} (${cfg.orientation.name.lowercase().replaceFirstChar { it.uppercase() }})"
-                            )
-                            DocSummaryRow("Layout Mode", result.chosenArrangementLabel)
-                            DocSummaryRow("Combined Documents", "${uiState.documents.size} page(s) → ${result.totalPages} sheet(s)")
-                            DocSummaryRow("Output Resolution", "${cfg.exportDpi} DPI (Lossless Text Preservation)")
-                            HorizontalDivider()
-                            val docsById = uiState.documents.associateBy { it.id }
-                            result.placements.forEachIndexed { idx, p ->
-                                val label = docsById[p.documentId]?.label ?: "Doc ${idx + 1}"
-                                DocSummaryRow(
-                                    "$label (Sheet ${p.pageIndex + 1})",
-                                    UnitConverter.formatDimensions(p.widthMm, p.heightMm, unit)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Primary Print Now Button
-                item {
                     Button(
                         onClick = { viewModel.printNow(context.findActivity()) },
                         enabled = result.isValid && !uiState.isBusy && result.totalPages > 0,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp)
+                            .height(52.dp)
                             .testTag("doc_print_now_button"),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Icon(Icons.Default.Print, contentDescription = null)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("Print Now (Android Print Service)", fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Print Now", fontWeight = FontWeight.Bold)
                     }
-                }
 
-                // Export Actions (PDF, JPG, PNG, Share, Save Project)
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
                             FilledTonalButton(
                                 onClick = { viewModel.exportDocuments(ExportFormat.PDF) },
                                 enabled = result.isValid && !uiState.isBusy,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(50.dp)
-                                    .testTag("doc_save_pdf_button"),
-                                shape = RoundedCornerShape(14.dp)
+                                modifier = Modifier.height(42.dp).testTag("doc_save_pdf_button"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Save PDF")
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    viewModel.exportDocuments(ExportFormat.PDF) { onLaunchShareIntent(it) }
-                                },
-                                enabled = result.isValid && !uiState.isBusy,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(50.dp)
-                                    .testTag("doc_share_button"),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Share PDF")
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Save PDF", style = MaterialTheme.typography.labelMedium)
                             }
                         }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        item {
+                            FilledTonalButton(
+                                onClick = { viewModel.exportDocuments(ExportFormat.PDF) { onLaunchShareIntent(it) } },
+                                enabled = result.isValid && !uiState.isBusy,
+                                modifier = Modifier.height(42.dp).testTag("doc_share_button"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Share PDF", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        item {
                             OutlinedButton(
                                 onClick = { viewModel.exportDocuments(ExportFormat.JPG) },
                                 enabled = result.isValid && !uiState.isBusy,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("doc_save_jpg_button"),
-                                shape = RoundedCornerShape(14.dp)
+                                modifier = Modifier.height(42.dp).testTag("doc_save_jpg_button"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Save JPG")
+                                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("JPG", style = MaterialTheme.typography.labelMedium)
                             }
+                        }
+                        item {
                             OutlinedButton(
                                 onClick = { viewModel.exportDocuments(ExportFormat.PNG) },
                                 enabled = result.isValid && !uiState.isBusy,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("doc_save_png_button"),
-                                shape = RoundedCornerShape(14.dp)
+                                modifier = Modifier.height(42.dp).testTag("doc_save_png_button"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Save PNG")
+                                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("PNG", style = MaterialTheme.typography.labelMedium)
                             }
                         }
-
-                        OutlinedButton(
-                            onClick = { showSaveDialog = true },
-                            enabled = uiState.documents.isNotEmpty(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("doc_save_project_button"),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Save Document Project Offline")
-                        }
-                    }
-                }
-
-                // Last export confirmation
-                uiState.lastExportOutcome?.let { outcome ->
-                    item {
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        item {
+                            OutlinedButton(
+                                onClick = { showSaveDialog = true },
+                                enabled = uiState.documents.isNotEmpty(),
+                                modifier = Modifier.height(42.dp).testTag("doc_save_project_button"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Saved ${outcome.format.label}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                                    Text(outcome.savedLocationDescription, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                                }
-                                TextButton(onClick = { onLaunchShareIntent(viewModel.exportAndPrintManager.buildShareIntent(outcome)) }) {
-                                    Text("Share")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Brother DCP-T730DW & Printer Margin Guidance
-                item {
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-                                Text("Printing Tips (Brother DCP-T730DW & A4 Printers)", style = MaterialTheme.typography.titleSmall)
-                            }
-                            Text(
-                                text = "• Select A4 paper and Actual Size / 100% scale in your print service. Use 5–8 mm margins on plain A4 paper to avoid hardware edge clipping.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            result.warnings.forEach { warn ->
-                                Text(text = "• $warn", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Save", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
                 }
             }
         }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            if (result.totalPages > 1) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items((0 until result.totalPages).toList()) { idx ->
+                        FilterChip(
+                            selected = safePage == idx,
+                            onClick = { pageIndex = idx; scale = 1f; offset = Offset.Zero },
+                            label = { Text("Sheet ${idx + 1}") }
+                        )
+                    }
+                }
+            }
+
+            // Pinned full-height darkroom preview canvas — zero scroll clash with pan/zoom!
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .background(Color(0xFF101926))
+                    .clipToBounds()
+                    .onSizeChanged { canvasSize = it }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                scale = if (scale > 1.2f) 1f else 2.5f
+                                offset = Offset.Zero
+                            }
+                        )
+                    }
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val next = (scale * zoom).coerceIn(1f, 4.5f)
+                            scale = next
+                            val maxX = (canvasSize.width * (next - 1f)) / 2f
+                            val maxY = (canvasSize.height * (next - 1f)) / 2f
+                            offset = if (next <= 1.01f) Offset.Zero else Offset(
+                                (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                (offset.y + pan.y).coerceIn(-maxY, maxY)
+                            )
+                        }
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(
+                            scaleX = scale,
+                            scaleY = scale,
+                            translationX = offset.x,
+                            translationY = offset.y
+                        )
+                ) {
+                    InteractiveDocumentSheetCanvas(
+                        pageIndex = safePage,
+                        result = result,
+                        config = cfg,
+                        documents = uiState.documents,
+                        selectedPlacementId = null,
+                        interactive = false
+                    )
+                }
+                Surface(
+                    color = Color(0xCC0F172A),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = "Pinch / double-tap to zoom (${String.format("%.1f", scale)}×) • ${result.chosenArrangementLabel}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFE2E8F0),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showSummaryDialog) {
+        AlertDialog(
+            onDismissRequest = { showSummaryDialog = false },
+            title = { Text("Print Summary & Tips") },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item {
+                        DocSummaryRow(
+                            "Paper",
+                            "${UnitConverter.formatDimensions(result.pageWidthMm, result.pageHeightMm, unit)} (${cfg.orientation.name.lowercase().replaceFirstChar { it.uppercase() }})"
+                        )
+                    }
+                    item { DocSummaryRow("Layout Mode", result.chosenArrangementLabel) }
+                    item { DocSummaryRow("Combined", "${uiState.documents.size} page(s) → ${result.totalPages} sheet(s)") }
+                    item { DocSummaryRow("Resolution", "${cfg.exportDpi} DPI") }
+                    item { HorizontalDivider() }
+                    val docsById = uiState.documents.associateBy { it.id }
+                    items(result.placements.size) { idx ->
+                        val p = result.placements[idx]
+                        val label = docsById[p.documentId]?.label ?: "Doc ${idx + 1}"
+                        DocSummaryRow("$label (Sheet ${p.pageIndex + 1})", UnitConverter.formatDimensions(p.widthMm, p.heightMm, unit))
+                    }
+                    item { HorizontalDivider() }
+                    item {
+                        Text(
+                            text = "• Select A4 paper and Actual Size / 100% scale in your print service. Use 5–8 mm margins on plain A4 paper to avoid hardware edge clipping.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    items(result.warnings) { warn ->
+                        Text(text = "• $warn", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSummaryDialog = false }) { Text("Close") }
+            }
+        )
     }
 
     if (showSaveDialog) {

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +49,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.core.units.UnitConverter
@@ -70,6 +73,7 @@ fun PreviewScreen(
 
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
     Scaffold(
         topBar = {
@@ -205,16 +209,27 @@ fun PreviewScreen(
                     .weight(1f)
                     .background(Color(0xFF101926))
                     .clipToBounds()
+                    .onSizeChanged { canvasSize = it }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                scale = if (scale > 1.2f) 1f else 2.5f
+                                offset = Offset.Zero
+                            }
+                        )
+                    }
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             val newScale = (scale * zoom).coerceIn(1f, 4.5f)
                             scale = newScale
+                            val maxX = (canvasSize.width * (newScale - 1f)) / 2f
+                            val maxY = (canvasSize.height * (newScale - 1f)) / 2f
                             offset = if (newScale <= 1.01f) {
                                 Offset.Zero
                             } else {
                                 Offset(
-                                    x = (offset.x + pan.x).coerceIn(-600f * newScale, 600f * newScale),
-                                    y = (offset.y + pan.y).coerceIn(-600f * newScale, 600f * newScale)
+                                    x = (offset.x + pan.x).coerceIn(-maxX, maxX),
+                                    y = (offset.y + pan.y).coerceIn(-maxY, maxY)
                                 )
                             }
                         }
@@ -251,7 +266,7 @@ fun PreviewScreen(
                             .padding(12.dp)
                     ) {
                         Text(
-                            text = "Pinch to zoom (${String.format("%.1f", scale)}×) • ${if (layout.rotatedForEfficiency) "90° Space-Saving Active • " else ""}Exact Export Geometry",
+                            text = "Pinch / double-tap to zoom (${String.format("%.1f", scale)}×) • ${if (layout.rotatedForEfficiency) "90° Space-Saving • " else ""}Exact Geometry",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFE2E8F0),
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)

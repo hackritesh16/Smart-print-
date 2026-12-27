@@ -90,6 +90,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
@@ -881,7 +882,7 @@ fun InteractiveDocumentSheetCanvas(
 ) {
     var docBitmaps by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
     val renderKey = remember(documents) {
-        documents.map { "${it.id}_${it.quad.hashCode()}_${it.rotationQuarterTurns}_${it.straightenDegrees}_${it.enhanceParams.hashCode()}" }
+        documents.map { "${it.id}_${it.sourceImagePath}_${it.quad.hashCode()}_${it.rotationQuarterTurns}_${it.straightenDegrees}_${it.enhanceParams.hashCode()}" }
     }
 
     LaunchedEffect(renderKey) {
@@ -897,9 +898,7 @@ fun InteractiveDocumentSheetCanvas(
             }
             map
         }
-        val old = docBitmaps
         docBitmaps = rendered
-        old.values.forEach { if (!it.isRecycled) it.recycle() }
     }
 
     val pagePlacements = remember(result, pageIndex) {
@@ -1087,7 +1086,7 @@ fun InteractiveDocumentSheetCanvas(
             size = Size(sheetW, sheetH)
         )
 
-        // Margin guides
+        // Margin guides + live center snap guide lines
         if (interactive) {
             val mL = sheetLeft + config.margins.leftMm.toFloat() * scale
             val mT = sheetTop + config.margins.topMm.toFloat() * scale
@@ -1099,6 +1098,22 @@ fun InteractiveDocumentSheetCanvas(
                 size = Size(mW.coerceAtLeast(0f), mH.coerceAtLeast(0f)),
                 style = Stroke(width = 1.dp.toPx())
             )
+            val selP = pagePlacements.firstOrNull { it.placementId == selectedPlacementId }
+            if (selP != null && config.snapToGuides) {
+                val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                val guideColor = Color(0xCC38BDF8)
+                val tol = 0.8
+                val selCenterX = selP.xMm + selP.widthMm / 2.0
+                val selCenterY = selP.yMm + selP.heightMm / 2.0
+                if (abs(selCenterX - result.pageWidthMm / 2.0) < tol) {
+                    val gx = sheetLeft + (result.pageWidthMm / 2.0).toFloat() * scale
+                    drawLine(guideColor, Offset(gx, sheetTop), Offset(gx, sheetTop + sheetH), strokeWidth = 1.5.dp.toPx(), pathEffect = dash)
+                }
+                if (abs(selCenterY - result.pageHeightMm / 2.0) < tol) {
+                    val gy = sheetTop + (result.pageHeightMm / 2.0).toFloat() * scale
+                    drawLine(guideColor, Offset(sheetLeft, gy), Offset(sheetLeft + sheetW, gy), strokeWidth = 1.5.dp.toPx(), pathEffect = dash)
+                }
+            }
         }
 
         // Draw every placed document at exact physical mm coordinates
@@ -1120,6 +1135,24 @@ fun InteractiveDocumentSheetCanvas(
                     )
                 } else {
                     drawRect(Color(0xFFE2E8F0), Offset(l, t), Size(w, h))
+                }
+
+                // Warn visually if placement is narrower than minimum readable width or overlaps another page
+                val isSmall = interactive && p.widthMm < config.minimumReadableWidthMm - 0.5
+                val overlapsOther = interactive && pagePlacements.any { other ->
+                    other.placementId != p.placementId &&
+                        p.xMm < other.xMm + other.widthMm - 0.5 &&
+                        p.xMm + p.widthMm > other.xMm + 0.5 &&
+                        p.yMm < other.yMm + other.heightMm - 0.5 &&
+                        p.yMm + p.heightMm > other.yMm + 0.5
+                }
+                if (interactive && (isSmall || overlapsOther) && p.placementId != selectedPlacementId) {
+                    drawRect(
+                        color = Color(0xCCF59E0B),
+                        topLeft = Offset(l, t),
+                        size = Size(w, h),
+                        style = Stroke(width = 1.5.dp.toPx())
+                    )
                 }
 
                 // Clear selection border & corner drag handles when selected in Editor
