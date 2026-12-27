@@ -13,6 +13,7 @@ import com.example.core.model.PaperSizePreset
 import com.example.core.model.PhotoBorderSettings
 import com.example.core.model.PhotoSpacing
 import com.example.core.model.PrintSheetConfig
+import com.example.core.scanner.DocCornerPoint
 import com.example.core.scanner.DocQuad
 import com.example.core.scanner.DocumentCombineLayoutMode
 import com.example.core.scanner.DocumentCombinerEngine
@@ -297,5 +298,51 @@ class FeatureUpgradeMathUnitTest {
         val (wPt, hPt) = DocumentSheetRenderer.computePdfPageSizePt(210.0, 297.0)
         assertEquals(595, wPt)
         assertEquals(842, hPt)
+    }
+
+    @Test
+    fun docQuad_rotationAndUnrotation_mapsCornersAccuratelyForAllQuarterTurns() {
+        val quad = DocQuad(
+            topLeft = DocCornerPoint(0.10f, 0.20f),
+            topRight = DocCornerPoint(0.85f, 0.25f),
+            bottomRight = DocCornerPoint(0.90f, 0.80f),
+            bottomLeft = DocCornerPoint(0.15f, 0.75f)
+        )
+
+        fun assertPointEquals(expected: DocCornerPoint, actual: DocCornerPoint) {
+            assertEquals(expected.x, actual.x, 1e-5f)
+            assertEquals(expected.y, actual.y, 1e-5f)
+        }
+
+        // 90° R (CW): (x, y) -> (1 - y, x)
+        val r90 = quad.rotatedClockwise(1)
+        assertPointEquals(DocCornerPoint(0.80f, 0.10f), r90.topLeft)
+        assertPointEquals(DocCornerPoint(0.75f, 0.85f), r90.topRight)
+        assertPointEquals(DocCornerPoint(0.20f, 0.90f), r90.bottomRight)
+        assertPointEquals(DocCornerPoint(0.25f, 0.15f), r90.bottomLeft)
+
+        // 180°: (x, y) -> (1 - x, 1 - y)
+        val r180 = quad.rotatedClockwise(2)
+        assertPointEquals(DocCornerPoint(0.90f, 0.80f), r180.topLeft)
+        assertPointEquals(DocCornerPoint(0.15f, 0.75f), r180.topRight)
+        assertPointEquals(DocCornerPoint(0.10f, 0.20f), r180.bottomRight)
+        assertPointEquals(DocCornerPoint(0.85f, 0.25f), r180.bottomLeft)
+
+        // 90° L (270° CW / -1): (x, y) -> (y, 1 - x)
+        val l90 = quad.rotatedClockwise(-1)
+        assertPointEquals(DocCornerPoint(0.20f, 0.90f), l90.topLeft)
+        assertPointEquals(DocCornerPoint(0.25f, 0.15f), l90.topRight)
+        assertPointEquals(DocCornerPoint(0.80f, 0.10f), l90.bottomRight)
+        assertPointEquals(DocCornerPoint(0.75f, 0.85f), l90.bottomLeft)
+        assertPointEquals(l90.topLeft, quad.rotatedClockwise(3).topLeft)
+
+        // Round-trip inverse for all turns including negative and wrap-around values
+        for (turns in listOf(-5, -1, 0, 1, 2, 3, 4, 5)) {
+            val roundTrip = quad.rotatedClockwise(turns).unrotatedClockwise(turns)
+            assertPointEquals(quad.topLeft, roundTrip.topLeft)
+            assertPointEquals(quad.topRight, roundTrip.topRight)
+            assertPointEquals(quad.bottomRight, roundTrip.bottomRight)
+            assertPointEquals(quad.bottomLeft, roundTrip.bottomLeft)
+        }
     }
 }

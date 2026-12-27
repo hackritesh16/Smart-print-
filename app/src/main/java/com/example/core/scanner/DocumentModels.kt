@@ -11,7 +11,18 @@ import java.util.UUID
 data class DocCornerPoint(
     val x: Float, // Normalized [0f..1f]
     val y: Float  // Normalized [0f..1f]
-)
+) {
+    fun rotatedClockwise(quarterTurns: Int): DocCornerPoint =
+        when (((quarterTurns % 4) + 4) % 4) {
+            1 -> DocCornerPoint(1f - y, x)
+            2 -> DocCornerPoint(1f - x, 1f - y)
+            3 -> DocCornerPoint(y, 1f - x)
+            else -> this
+        }
+
+    fun unrotatedClockwise(quarterTurns: Int): DocCornerPoint =
+        rotatedClockwise(-quarterTurns)
+}
 
 @JsonClass(generateAdapter = true)
 data class DocQuad(
@@ -20,6 +31,20 @@ data class DocQuad(
     val bottomRight: DocCornerPoint = DocCornerPoint(0.95f, 0.95f),
     val bottomLeft: DocCornerPoint = DocCornerPoint(0.05f, 0.95f)
 ) {
+    fun rotatedClockwise(quarterTurns: Int): DocQuad {
+        val turns = ((quarterTurns % 4) + 4) % 4
+        if (turns == 0) return this
+        return DocQuad(
+            topLeft = topLeft.rotatedClockwise(turns),
+            topRight = topRight.rotatedClockwise(turns),
+            bottomRight = bottomRight.rotatedClockwise(turns),
+            bottomLeft = bottomLeft.rotatedClockwise(turns)
+        )
+    }
+
+    fun unrotatedClockwise(quarterTurns: Int): DocQuad =
+        rotatedClockwise(-quarterTurns)
+
     companion object {
         val FULL_FRAME = DocQuad(
             DocCornerPoint(0f, 0f),

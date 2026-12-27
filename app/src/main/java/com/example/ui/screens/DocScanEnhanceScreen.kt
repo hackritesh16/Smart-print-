@@ -58,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,9 +68,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.example.core.imaging.PhotoEditProcessor
 import com.example.core.scanner.DocCornerPoint
@@ -326,16 +330,24 @@ fun DocScanEnhanceScreen(
                             if (editTab == 0) {
                                 val src = sourceBmp
                                 if (src != null && !src.isRecycled) {
-                                    val aspect = (src.width.toFloat() / src.height.toFloat()).coerceIn(0.45f, 2.0f)
-                                    FourCornerQuadEditor(
-                                        bitmap = src,
-                                        quad = activeDoc.quad,
-                                        onQuadChange = { viewModel.updateDocumentQuad(activeDoc.id, it) },
+                                    val turns = ((activeDoc.rotationQuarterTurns % 4) + 4) % 4
+                                    val displayW = if (turns % 2 != 0) src.height.toFloat() else src.width.toFloat()
+                                    val displayH = if (turns % 2 != 0) src.width.toFloat() else src.height.toFloat()
+                                    val aspect = (displayW / displayH.coerceAtLeast(1f)).coerceIn(0.45f, 2.2f)
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(310.dp)
-                                            .aspectRatio(aspect, matchHeightConstraintsFirst = true)
-                                    )
+                                            .height(310.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        FourCornerQuadEditor(
+                                            bitmap = src,
+                                            quad = activeDoc.quad,
+                                            rotationQuarterTurns = turns,
+                                            onQuadChange = { viewModel.updateDocumentQuad(activeDoc.id, it) },
+                                            modifier = Modifier.aspectRatio(aspect, matchHeightConstraintsFirst = true)
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = activeDoc.detectionMessage,
@@ -520,32 +532,51 @@ fun DocScanEnhanceScreen(
 private fun FourCornerQuadEditor(
     bitmap: Bitmap,
     quad: DocQuad,
+    rotationQuarterTurns: Int,
     onQuadChange: (DocQuad) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var activeCorner by remember { mutableIntStateOf(-1) } // 0=TL,1=TR,2=BR,3=BL
-    var currentQuad by remember(quad) { mutableStateOf(quad) }
+    val turns = ((rotationQuarterTurns % 4) + 4) % 4
+    val latestTurns by rememberUpdatedState(turns)
+    val latestOnQuadChange by rememberUpdatedState(onQuadChange)
+    var activeCorner by remember(turns) { mutableIntStateOf(-1) } // 0=TL,1=TR,2=BR,3=BL
+    var currentDisplayQuad by remember(quad, turns) { mutableStateOf(quad.rotatedClockwise(turns)) }
 
     Box(modifier = modifier) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = "Document edge editor",
             contentScale = ContentScale.FillBounds,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .layout { measurable, constraints ->
+                    val w = constraints.maxWidth
+                    val h = constraints.maxHeight
+                    val swap = turns % 2 != 0
+                    val childW = (if (swap) h else w).coerceAtLeast(0)
+                    val childH = (if (swap) w else h).coerceAtLeast(0)
+                    val placeable = measurable.measure(Constraints.fixed(childW, childH))
+                    layout(w, h) {
+                        placeable.place((w - childW) / 2, (h - childH) / 2)
+                    }
+                }
+                .graphicsLayer {
+                    rotationZ = turns * 90f
+                }
         )
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(quad) {
+                .pointerInput(turns) {
                     detectDragGestures(
                         onDragStart = { start ->
                             val w = size.width.toFloat().coerceAtLeast(1f)
                             val h = size.height.toFloat().coerceAtLeast(1f)
                             val corners = listOf(
-                                Offset(currentQuad.topLeft.x * w, currentQuad.topLeft.y * h),
-                                Offset(currentQuad.topRight.x * w, currentQuad.topRight.y * h),
-                                Offset(currentQuad.bottomRight.x * w, currentQuad.bottomRight.y * h),
-                                Offset(currentQuad.bottomLeft.x * w, currentQuad.bottomLeft.y * h)
+                                Offset(currentDisplayQuad.topLeft.x * w, currentDisplayQuad.topLeft.y * h),
+                                Offset(currentDisplayQuad.topRight.x * w, currentDisplayQuad.topRight.y * h),
+                                Offset(currentDisplayQuad.bottomRight.x * w, currentDisplayQuad.bottomRight.y * h),
+                                Offset(currentDisplayQuad.bottomLeft.x * w, currentDisplayQuad.bottomLeft.y * h)
                             )
                             var bestIdx = -1
                             var bestDist = 72.dp.toPx()
@@ -571,23 +602,23 @@ private fun FourCornerQuadEditor(
                                 (pt.x + dx).coerceIn(0.01f, 0.99f),
                                 (pt.y + dy).coerceIn(0.01f, 0.99f)
                             )
-                            val next = when (activeCorner) {
-                                0 -> currentQuad.copy(topLeft = clampPt(currentQuad.topLeft))
-                                1 -> currentQuad.copy(topRight = clampPt(currentQuad.topRight))
-                                2 -> currentQuad.copy(bottomRight = clampPt(currentQuad.bottomRight))
-                                3 -> currentQuad.copy(bottomLeft = clampPt(currentQuad.bottomLeft))
-                                else -> currentQuad
+                            val nextDisplay = when (activeCorner) {
+                                0 -> currentDisplayQuad.copy(topLeft = clampPt(currentDisplayQuad.topLeft))
+                                1 -> currentDisplayQuad.copy(topRight = clampPt(currentDisplayQuad.topRight))
+                                2 -> currentDisplayQuad.copy(bottomRight = clampPt(currentDisplayQuad.bottomRight))
+                                3 -> currentDisplayQuad.copy(bottomLeft = clampPt(currentDisplayQuad.bottomLeft))
+                                else -> currentDisplayQuad
                             }
-                            currentQuad = next
-                            onQuadChange(next)
+                            currentDisplayQuad = nextDisplay
+                            latestOnQuadChange(nextDisplay.unrotatedClockwise(latestTurns))
                         }
                     )
                 }
         ) {
-            val tl = Offset(currentQuad.topLeft.x * size.width, currentQuad.topLeft.y * size.height)
-            val tr = Offset(currentQuad.topRight.x * size.width, currentQuad.topRight.y * size.height)
-            val br = Offset(currentQuad.bottomRight.x * size.width, currentQuad.bottomRight.y * size.height)
-            val bl = Offset(currentQuad.bottomLeft.x * size.width, currentQuad.bottomLeft.y * size.height)
+            val tl = Offset(currentDisplayQuad.topLeft.x * size.width, currentDisplayQuad.topLeft.y * size.height)
+            val tr = Offset(currentDisplayQuad.topRight.x * size.width, currentDisplayQuad.topRight.y * size.height)
+            val br = Offset(currentDisplayQuad.bottomRight.x * size.width, currentDisplayQuad.bottomRight.y * size.height)
+            val bl = Offset(currentDisplayQuad.bottomLeft.x * size.width, currentDisplayQuad.bottomLeft.y * size.height)
 
             val path = Path().apply {
                 moveTo(tl.x, tl.y)
