@@ -1,12 +1,15 @@
 package com.example.ui.screens
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +45,8 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FlipToBack
 import androidx.compose.material.icons.filled.FlipToFront
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
@@ -76,6 +82,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,8 +103,10 @@ import com.example.core.model.PageOrientation
 import com.example.core.model.PaperSizePreset
 import com.example.core.scanner.DocumentCombineLayoutMode
 import com.example.core.scanner.DocumentCombineResult
+import com.example.core.scanner.DocumentCombinerEngine
 import com.example.core.scanner.DocumentImageProcessor
 import com.example.core.scanner.DocumentPlacement
+import com.example.core.scanner.PlacementCorner
 import com.example.core.scanner.DocumentSheetConfig
 import com.example.core.scanner.ScannedDocumentPage
 import com.example.core.units.PhysicalUnit
@@ -108,8 +117,12 @@ import com.example.ui.viewmodel.DocumentScannerUiState
 import com.example.ui.viewmodel.DocumentScannerViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,8 +141,156 @@ fun DocCombineEditorScreen(
     val safePage = activePageIndex.coerceIn(0, (result.totalPages - 1).coerceAtLeast(0))
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
+    var isFullScreen by remember { mutableStateOf(false) }
 
     val selectedPlacement = uiState.selectedPlacement
+
+    BackHandler(enabled = isFullScreen) { isFullScreen = false }
+
+    if (isFullScreen) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF101926))
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            InteractiveDocumentSheetCanvas(
+                pageIndex = safePage,
+                result = result,
+                config = cfg,
+                documents = uiState.documents,
+                selectedPlacementId = uiState.selectedPlacementId,
+                interactive = true,
+                onSelectPlacement = { viewModel.selectPlacement(it) },
+                onDragStart = { viewModel.recordUndoCheckpoint() },
+                onDragDeltaMm = { id, dx, dy -> viewModel.movePlacement(id, dx, dy) },
+                onCornerResizeMm = { id, corner, px, py ->
+                    viewModel.resizePlacementFromCorner(id, corner, px, py)
+                },
+                onPinchScale = { id, factor -> viewModel.resizePlacement(id, factor, recordUndo = false) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 56.dp, bottom = 44.dp)
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (result.totalPages > 1) {
+                    Surface(
+                        color = Color(0xCC0F172A),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            for (pageIdx in 0 until result.totalPages) {
+                                val active = safePage == pageIdx
+                                Surface(
+                                    color = if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.clickable { activePageIndex = pageIdx }
+                                ) {
+                                    Text(
+                                        text = "S${pageIdx + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) MaterialTheme.colorScheme.onPrimary else Color(0xFFE2E8F0),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
+                }
+
+                Surface(
+                    color = Color(0xDD0F172A),
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, Color(0x33FFFFFF))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        IconButton(
+                            onClick = { viewModel.undoLayout() },
+                            enabled = uiState.canUndo,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .testTag("doc_combine_fs_undo_button")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Undo,
+                                contentDescription = "Undo",
+                                tint = if (uiState.canUndo) Color.White else Color(0x55FFFFFF),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.redoLayout() },
+                            enabled = uiState.canRedo,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .testTag("doc_combine_fs_redo_button")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Redo,
+                                contentDescription = "Redo",
+                                tint = if (uiState.canRedo) Color.White else Color(0x55FFFFFF),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { isFullScreen = false },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .height(34.dp)
+                                .testTag("doc_combine_exit_fullscreen_button")
+                        ) {
+                            Icon(
+                                Icons.Default.FullscreenExit,
+                                contentDescription = "Exit full screen",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Exit", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                color = Color(0xCC0F172A),
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = if (selectedPlacement != null) {
+                        "Selected: ${UnitConverter.formatDimensions(selectedPlacement.widthMm, selectedPlacement.heightMm, unit)} • Drag corners to resize"
+                    } else {
+                        "Tap any document to move, resize, or rotate"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFE2E8F0),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+        }
+        return
+    }
 
     Scaffold(
         topBar = {
@@ -267,8 +428,34 @@ fun DocCombineEditorScreen(
                                 onSelectPlacement = { viewModel.selectPlacement(it) },
                                 onDragStart = { viewModel.recordUndoCheckpoint() },
                                 onDragDeltaMm = { id, dx, dy -> viewModel.movePlacement(id, dx, dy) },
+                                onCornerResizeMm = { id, corner, px, py ->
+                                    viewModel.resizePlacementFromCorner(id, corner, px, py)
+                                },
                                 onPinchScale = { id, factor -> viewModel.resizePlacement(id, factor, recordUndo = false) }
                             )
+
+                            Surface(
+                                color = Color(0xCC0F172A),
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                            ) {
+                                IconButton(
+                                    onClick = { isFullScreen = true },
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .testTag("doc_combine_fullscreen_button")
+                                ) {
+                                    Icon(
+                                        Icons.Default.Fullscreen,
+                                        contentDescription = "Expand to full screen",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
 
                             Surface(
                                 color = Color(0xCC0F172A),
@@ -279,7 +466,7 @@ fun DocCombineEditorScreen(
                             ) {
                                 Text(
                                     text = if (selectedPlacement != null) {
-                                        "Selected: ${UnitConverter.formatDimensions(selectedPlacement.widthMm, selectedPlacement.heightMm, unit)} • Drag to move / Pinch to resize"
+                                        "Selected: ${UnitConverter.formatDimensions(selectedPlacement.widthMm, selectedPlacement.heightMm, unit)} • Drag corners to resize"
                                     } else {
                                         "Tap any document to move, resize, rotate, or crop"
                                     },
@@ -649,6 +836,7 @@ fun InteractiveDocumentSheetCanvas(
     onSelectPlacement: (String?) -> Unit = {},
     onDragStart: () -> Unit = {},
     onDragDeltaMm: (String, Double, Double) -> Unit = { _, _, _ -> },
+    onCornerResizeMm: (String, PlacementCorner, Double, Double) -> Unit = { _, _, _, _ -> },
     onPinchScale: (String, Double) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -680,38 +868,161 @@ fun InteractiveDocumentSheetCanvas(
     }
 
     var canvasGeometry by remember { mutableStateOf(Triple(0f, 0f, 1f)) } // sheetLeft, sheetTop, pxPerMm
+    var activeResizeCorner by remember { mutableStateOf<PlacementCorner?>(null) }
+
+    val latestPlacements by rememberUpdatedState(pagePlacements)
+    val latestSelectedId by rememberUpdatedState(selectedPlacementId)
+    val latestGeometry by rememberUpdatedState(canvasGeometry)
+    val latestOnSelect by rememberUpdatedState(onSelectPlacement)
+    val latestOnDragStart by rememberUpdatedState(onDragStart)
+    val latestOnDragDeltaMm by rememberUpdatedState(onDragDeltaMm)
+    val latestOnCornerResizeMm by rememberUpdatedState(onCornerResizeMm)
+    val latestOnPinchScale by rememberUpdatedState(onPinchScale)
+
+    fun hitTestPlacement(pos: Offset, sL: Float, sT: Float, pxPerMm: Float): DocumentPlacement? {
+        return latestPlacements.asReversed().firstOrNull { p ->
+            val cx = sL + (p.xMm + p.widthMm / 2.0).toFloat() * pxPerMm
+            val cy = sT + (p.yMm + p.heightMm / 2.0).toFloat() * pxPerMm
+            val w = p.widthMm.toFloat() * pxPerMm
+            val h = p.heightMm.toFloat() * pxPerMm
+            val rad = Math.toRadians(p.rotationDegrees.toDouble())
+            val cosT = cos(rad).toFloat()
+            val sinT = sin(rad).toFloat()
+            val dx = pos.x - cx
+            val dy = pos.y - cy
+            val lx = dx * cosT + dy * sinT
+            val ly = -dx * sinT + dy * cosT
+            abs(lx) <= w / 2f && abs(ly) <= h / 2f
+        }
+    }
 
     Canvas(
         modifier = modifier
             .fillMaxSize()
             .then(
                 if (interactive) {
-                    Modifier
-                        .pointerInput(pagePlacements, canvasGeometry) {
-                            detectTapGestures { tap ->
-                                val (sL, sT, pxPerMm) = canvasGeometry
-                                val hit = pagePlacements.asReversed().firstOrNull { p ->
-                                    val l = sL + p.xMm.toFloat() * pxPerMm
-                                    val t = sT + p.yMm.toFloat() * pxPerMm
-                                    val r = l + p.widthMm.toFloat() * pxPerMm
-                                    val b = t + p.heightMm.toFloat() * pxPerMm
-                                    tap.x in l..r && tap.y in t..b
+                    Modifier.pointerInput(Unit) {
+                        val handleHitRadiusPx = 22.dp.toPx() // 44dp touch target per corner
+                        val touchSlop = viewConfiguration.touchSlop
+
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val (sL, sT, rawScale) = latestGeometry
+                            val pxPerMm = rawScale.coerceAtLeast(0.1f)
+                            val downPos = down.position
+
+                            // 1. Priority hit-test: 4 corner resize handles of selected placement
+                            val sel = latestPlacements.firstOrNull { it.placementId == latestSelectedId }
+                            if (sel != null) {
+                                var hitCorner: PlacementCorner? = null
+                                var bestDist = handleHitRadiusPx
+                                for (corner in PlacementCorner.entries) {
+                                    val (cxMm, cyMm) = DocumentCombinerEngine.cornerPositionMm(sel, corner)
+                                    val hx = sL + cxMm.toFloat() * pxPerMm
+                                    val hy = sT + cyMm.toFloat() * pxPerMm
+                                    val d = hypot(hx - downPos.x, hy - downPos.y)
+                                    if (d <= bestDist) {
+                                        bestDist = d
+                                        hitCorner = corner
+                                    }
                                 }
-                                onSelectPlacement(hit?.placementId)
+                                if (hitCorner != null) {
+                                    // Immediately consume down so move gesture & parent scroll never steal handle drag
+                                    down.consume()
+                                    activeResizeCorner = hitCorner
+                                    latestOnDragStart()
+                                    try {
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val pointer = event.changes.firstOrNull { it.id == down.id }
+                                                ?: event.changes.firstOrNull()
+                                                ?: break
+                                            if (!pointer.pressed) {
+                                                pointer.consume()
+                                                break
+                                            }
+                                            val (curSL, curST, curRawScale) = latestGeometry
+                                            val curScale = curRawScale.coerceAtLeast(0.1f)
+                                            val pxMm = ((pointer.position.x - curSL) / curScale).toDouble()
+                                            val pyMm = ((pointer.position.y - curST) / curScale).toDouble()
+                                            event.changes.forEach { it.consume() }
+                                            latestOnCornerResizeMm(sel.placementId, hitCorner, pxMm, pyMm)
+                                        }
+                                    } finally {
+                                        activeResizeCorner = null
+                                    }
+                                    return@awaitEachGesture
+                                }
+                            }
+
+                            // 2. Placement body hit-test: tap to select, drag to move, pinch to resize
+                            val hitPlacement = hitTestPlacement(downPos, sL, sT, pxPerMm)
+                            if (hitPlacement != null) {
+                                down.consume()
+                                val targetId = hitPlacement.placementId
+                                var dragStarted = false
+                                var pinchStarted = false
+                                var accumX = 0f
+                                var accumY = 0f
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val pressedChanges = event.changes.filter { it.pressed }
+                                    if (pressedChanges.isEmpty()) break
+
+                                    val pan = event.calculatePan()
+                                    val zoom = event.calculateZoom()
+                                    val curScale = latestGeometry.third.coerceAtLeast(0.1f)
+
+                                    if (pressedChanges.size >= 2) {
+                                        if (!pinchStarted && !dragStarted) {
+                                            pinchStarted = true
+                                            if (latestSelectedId != targetId) latestOnSelect(targetId)
+                                            latestOnDragStart()
+                                        }
+                                        event.changes.forEach { it.consume() }
+                                        if (abs(zoom - 1f) > 0.005f) {
+                                            latestOnPinchScale(targetId, zoom.toDouble())
+                                        }
+                                        if (pan != Offset.Zero) {
+                                            latestOnDragDeltaMm(targetId, (pan.x / curScale).toDouble(), (pan.y / curScale).toDouble())
+                                        }
+                                    } else {
+                                        accumX += pan.x
+                                        accumY += pan.y
+                                        if (!dragStarted && !pinchStarted && hypot(accumX, accumY) > touchSlop) {
+                                            dragStarted = true
+                                            if (latestSelectedId != targetId) latestOnSelect(targetId)
+                                            latestOnDragStart()
+                                            event.changes.forEach { it.consume() }
+                                            latestOnDragDeltaMm(targetId, (accumX / curScale).toDouble(), (accumY / curScale).toDouble())
+                                        } else if (dragStarted) {
+                                            event.changes.forEach { it.consume() }
+                                            if (pan != Offset.Zero) {
+                                                latestOnDragDeltaMm(targetId, (pan.x / curScale).toDouble(), (pan.y / curScale).toDouble())
+                                            }
+                                        }
+                                    }
+                                }
+                                if (!dragStarted && !pinchStarted) {
+                                    latestOnSelect(targetId)
+                                }
+                            } else {
+                                // 3. Empty canvas: allow parent scroll, tap to deselect
+                                var movedPastSlop = false
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val pointer = event.changes.firstOrNull { it.id == down.id }
+                                    if (pointer == null || !pointer.pressed) break
+                                    if (hypot(pointer.position.x - downPos.x, pointer.position.y - downPos.y) > touchSlop) {
+                                        movedPastSlop = true
+                                    }
+                                }
+                                if (!movedPastSlop) {
+                                    latestOnSelect(null)
+                                }
                             }
                         }
-                        .pointerInput(selectedPlacementId, canvasGeometry) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                val id = selectedPlacementId ?: return@detectTransformGestures
-                                val pxPerMm = canvasGeometry.third.coerceAtLeast(0.1f)
-                                if (pan != Offset.Zero) {
-                                    onDragDeltaMm(id, (pan.x / pxPerMm).toDouble(), (pan.y / pxPerMm).toDouble())
-                                }
-                                if (kotlin.math.abs(zoom - 1f) > 0.01f) {
-                                    onPinchScale(id, zoom.toDouble())
-                                }
-                            }
-                        }
+                    }
                 } else Modifier
             )
     ) {
@@ -780,15 +1091,19 @@ fun InteractiveDocumentSheetCanvas(
                         size = Size(w, h),
                         style = Stroke(width = 2.dp.toPx())
                     )
-                    val hr = 5.dp.toPx()
                     listOf(
-                        Offset(l, t),
-                        Offset(l + w, t),
-                        Offset(l + w, t + h),
-                        Offset(l, t + h)
-                    ).forEach { corner ->
-                        drawCircle(Color.White, radius = hr + 1.5.dp.toPx(), center = corner)
-                        drawCircle(Color(0xFF0061A4), radius = hr, center = corner)
+                        PlacementCorner.TOP_LEFT to Offset(l, t),
+                        PlacementCorner.TOP_RIGHT to Offset(l + w, t),
+                        PlacementCorner.BOTTOM_RIGHT to Offset(l + w, t + h),
+                        PlacementCorner.BOTTOM_LEFT to Offset(l, t + h)
+                    ).forEach { (cornerEnum, cornerPt) ->
+                        val isActive = activeResizeCorner == cornerEnum
+                        val hr = if (isActive) 8.dp.toPx() else 6.dp.toPx()
+                        if (isActive) {
+                            drawCircle(Color(0x440061A4), radius = 16.dp.toPx(), center = cornerPt)
+                        }
+                        drawCircle(Color.White, radius = hr + 2.dp.toPx(), center = cornerPt)
+                        drawCircle(Color(0xFF0061A4), radius = hr, center = cornerPt)
                     }
                 }
             }

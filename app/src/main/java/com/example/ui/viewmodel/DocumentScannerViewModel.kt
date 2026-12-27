@@ -24,6 +24,7 @@ import com.example.core.scanner.DocumentPlacement
 import com.example.core.scanner.DocumentPresetData
 import com.example.core.scanner.DocumentProjectData
 import com.example.core.scanner.DocumentSheetConfig
+import com.example.core.scanner.PlacementCorner
 import com.example.core.scanner.ScannedDocumentPage
 import com.example.core.units.PhysicalUnit
 import com.example.data.local.SmartIdDatabase
@@ -447,6 +448,28 @@ class DocumentScannerViewModel(application: Application) : AndroidViewModel(appl
         val doc = state.documents.firstOrNull { it.id == target.documentId } ?: return
         if (recordUndo) pushUndoSnapshot(curList)
         val resized = DocumentCombinerEngine.resizePlacement(target, scaleFactor, state.config, doc.rectifiedAspectRatio)
+        val updated = curList.map { if (it.placementId == placementId) resized else it }
+        applyManualPlacements(updated)
+    }
+
+    fun resizePlacementFromCorner(
+        placementId: String,
+        corner: PlacementCorner,
+        pointerXMm: Double,
+        pointerYMm: Double
+    ) {
+        val state = _uiState.value
+        val curList = state.combineResult.placements
+        val target = curList.firstOrNull { it.placementId == placementId } ?: return
+        val doc = state.documents.firstOrNull { it.id == target.documentId } ?: return
+        val resized = DocumentCombinerEngine.resizePlacementFromCorner(
+            target = target,
+            corner = corner,
+            pointerXMm = pointerXMm,
+            pointerYMm = pointerYMm,
+            config = state.config,
+            aspectRatio = doc.rectifiedAspectRatio
+        )
         val updated = curList.map { if (it.placementId == placementId) resized else it }
         applyManualPlacements(updated)
     }

@@ -1,8 +1,25 @@
 package com.example.core.scanner
 
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
+
+enum class PlacementCorner(val sx: Double, val sy: Double) {
+    TOP_LEFT(-1.0, -1.0),
+    TOP_RIGHT(1.0, -1.0),
+    BOTTOM_RIGHT(1.0, 1.0),
+    BOTTOM_LEFT(-1.0, 1.0);
+
+    val opposite: PlacementCorner
+        get() = when (this) {
+            TOP_LEFT -> BOTTOM_RIGHT
+            TOP_RIGHT -> BOTTOM_LEFT
+            BOTTOM_RIGHT -> TOP_LEFT
+            BOTTOM_LEFT -> TOP_RIGHT
+        }
+}
 
 data class DocumentCombineResult(
     val isValid: Boolean,
@@ -376,6 +393,102 @@ object DocumentCombinerEngine {
         val cy = target.yMm + target.heightMm / 2.0
         val newX = (cx - newW / 2.0).coerceIn(config.margins.leftMm, max(config.margins.leftMm, pageW - config.margins.rightMm - newW))
         val newY = (cy - newH / 2.0).coerceIn(config.margins.topMm, max(config.margins.topMm, pageH - config.margins.bottomMm - newH))
+
+        return target.copy(xMm = newX, yMm = newY, widthMm = newW, heightMm = newH)
+    }
+
+    /**
+     * Returns the world (sheet mm) position of a placement's corner accounting for rotation.
+     */
+    fun cornerPositionMm(placement: DocumentPlacement, corner: PlacementCorner): Pair<Double, Double> {
+        val cx = placement.xMm + placement.widthMm / 2.0
+        val cy = placement.yMm + placement.heightMm / 2.0
+        val rad = Math.toRadians(placement.rotationDegrees.toDouble())
+        val cosT = cos(rad)
+        val sinT = sin(rad)
+        val lx = corner.sx * placement.widthMm / 2.0
+        val ly = corner.sy * placement.heightMm / 2.0
+        return (cx + lx * cosT - ly * sinT) to (cy + lx * sinT + ly * cosT)
+    }
+
+    /**
+     * Resizes a placement by dragging a corner handle while anchoring the opposite corner,
+     * preserving aspect ratio (when locked), enforcing minimum/maximum size bounds,
+     * and keeping all corners within the printable sheet boundaries (even when rotated).
+     */
+    fun resizePlacementFromCorner(
+        target: DocumentPlacement,
+        corner: PlacementCorner,
+        pointerXMm: Double,
+        pointerYMm: Double,
+        config: DocumentSheetConfig,
+        aspectRatio: Double
+    ): DocumentPlacement {
+        val pageW = config.effectivePaperWidthMm
+        val pageH = config.effectivePaperHeightMm
+        val boundMinX = config.margins.leftMm
+        val boundMinY = config.margins.topMm
+        val boundMaxX = max(boundMinX + 20.0, pageW - config.margins.rightMm)
+        val boundMaxY = max(boundMinY + 20.0, pageH - config.margins.bottomMm)
+        val printableW = boundMaxX - boundMinX
+        val printableH = boundMaxY - boundMinY
+
+        val (anchorX, anchorY) = cornerPositionMm(target, corner.opposite)
+        val rad = Math.toRadians(target.rotationDegrees.toDouble())
+        val cosT = cos(rad)
+        val sinT = sin(rad)
+
+        // Vector from anchored opposite corner to pointer, rotated into placement's local frame
+        val vx = pointerXMm - anchorX
+        val vy = pointerYMm - anchorY
+        val localDx = vx * cosT + vy * sinT
+        val localDy = -vx * sinT + vy * cosT
+
+        val rawW = corner.sx * localDx
+        val rawH = corner.sy * localDy
+
+        val fallbackRatio = (target.widthMm / max(1.0, target.heightMm)).coerceIn(0.25, 4.0)
+        val ratio = (if (aspectRatio > 0.0) aspectRatio else fallbackRatio).coerceIn(0.25, 4.0)
+        val minSide = min(25.0, min(printableW, printableH))
+
+        var newW: Double
+        var newH: Double
+        if (target.lockAspectRatio) {
+            // Project (rawW, rawH) onto aspect diagonal (ratio, 1) for smooth diagonal dragging
+            val projH = (rawW * ratio + rawH) / (ratio * ratio + 1.0)
+            val minH = if (ratio >= 1.0) minSide else minSide / ratio
+            val clampedH = max(minH, projH)
+            newW = clampedH * ratio
+            newH = clampedH
+        } else {
+            newW = rawW.coerceIn(minSide, printableW)
+            newH = rawH.coerceIn(minSide, printableH)
+        }
+
+        // Ray-clip all 4 rotated corners from anchor so the placement stays inside printable bounds
+        var tMax = 1.0
+        for (c in PlacementCorner.entries) {
+            val lx = (c.sx + corner.sx) * (newW / 2.0)
+            val ly = (c.sy + corner.sy) * (newH / 2.0)
+            val wx = lx * cosT - ly * sinT
+            val wy = lx * sinT + ly * cosT
+            if (wx > 1e-6) tMax = min(tMax, (boundMaxX - anchorX) / wx)
+            if (wx < -1e-6) tMax = min(tMax, (boundMinX - anchorX) / wx)
+            if (wy > 1e-6) tMax = min(tMax, (boundMaxY - anchorY) / wy)
+            if (wy < -1e-6) tMax = min(tMax, (boundMinY - anchorY) / wy)
+        }
+        val safeScale = if (tMax > 0.0) tMax else 1.0
+        if (safeScale < 1.0) {
+            newW *= safeScale
+            newH *= safeScale
+        }
+
+        val centerOffsetLocalX = corner.sx * newW / 2.0
+        val centerOffsetLocalY = corner.sy * newH / 2.0
+        val newCx = anchorX + centerOffsetLocalX * cosT - centerOffsetLocalY * sinT
+        val newCy = anchorY + centerOffsetLocalX * sinT + centerOffsetLocalY * cosT
+        val newX = newCx - newW / 2.0
+        val newY = newCy - newH / 2.0
 
         return target.copy(xMm = newX, yMm = newY, widthMm = newW, heightMm = newH)
     }

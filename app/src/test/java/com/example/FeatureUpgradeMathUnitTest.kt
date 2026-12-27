@@ -19,6 +19,7 @@ import com.example.core.scanner.DocumentCombineLayoutMode
 import com.example.core.scanner.DocumentCombinerEngine
 import com.example.core.scanner.DocumentSheetConfig
 import com.example.core.scanner.DocumentSheetRenderer
+import com.example.core.scanner.PlacementCorner
 import com.example.core.scanner.ScannedDocumentPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -343,6 +344,101 @@ class FeatureUpgradeMathUnitTest {
             assertPointEquals(quad.topRight, roundTrip.topRight)
             assertPointEquals(quad.bottomRight, roundTrip.bottomRight)
             assertPointEquals(quad.bottomLeft, roundTrip.bottomLeft)
+        }
+    }
+
+    @Test
+    fun documentCombiner_cornerDragResize_anchorsOppositeCorner_preservesRatio_andClampsBounds() {
+        val config = DocumentSheetConfig(
+            paperPresetId = PaperSizePreset.A4.id,
+            paperWidthMm = 210.0,
+            paperHeightMm = 297.0,
+            orientation = PageOrientation.PORTRAIT,
+            margins = PageMargins(topMm = 8.0, bottomMm = 8.0, leftMm = 8.0, rightMm = 8.0)
+        )
+        val ratio = 0.75
+        val doc = ScannedDocumentPage(id = "d1", sourceImagePath = "", rectifiedAspectRatio = ratio)
+        val base = DocumentCombinerEngine.arrangeDocuments(config, listOf(doc)).placements.first()
+            .copy(xMm = 40.0, yMm = 50.0, widthMm = 90.0, heightMm = 120.0, rotationDegrees = 0f, lockAspectRatio = true)
+
+        // 1. Drag BOTTOM_RIGHT outward: TOP_LEFT stays anchored at (40, 50)
+        val grown = DocumentCombinerEngine.resizePlacementFromCorner(
+            target = base,
+            corner = PlacementCorner.BOTTOM_RIGHT,
+            pointerXMm = 160.0,
+            pointerYMm = 210.0,
+            config = config,
+            aspectRatio = ratio
+        )
+        assertEquals(40.0, grown.xMm, 0.01)
+        assertEquals(50.0, grown.yMm, 0.01)
+        assertEquals(120.0, grown.widthMm, 0.01)
+        assertEquals(160.0, grown.heightMm, 0.01)
+        assertEquals(ratio, grown.widthMm / grown.heightMm, 0.001)
+
+        // 2. Drag TOP_LEFT inward: BOTTOM_RIGHT stays anchored at (130, 170)
+        val shrunk = DocumentCombinerEngine.resizePlacementFromCorner(
+            target = base,
+            corner = PlacementCorner.TOP_LEFT,
+            pointerXMm = 70.0,
+            pointerYMm = 90.0,
+            config = config,
+            aspectRatio = ratio
+        )
+        assertEquals(130.0, shrunk.xMm + shrunk.widthMm, 0.01)
+        assertEquals(170.0, shrunk.yMm + shrunk.heightMm, 0.01)
+        assertEquals(60.0, shrunk.widthMm, 0.01)
+        assertEquals(80.0, shrunk.heightMm, 0.01)
+        assertEquals(ratio, shrunk.widthMm / shrunk.heightMm, 0.001)
+
+        // 3. Drag past opposite corner: enforces minimum size bound >= 25mm
+        val tooSmall = DocumentCombinerEngine.resizePlacementFromCorner(
+            target = base,
+            corner = PlacementCorner.BOTTOM_RIGHT,
+            pointerXMm = 10.0,
+            pointerYMm = 10.0,
+            config = config,
+            aspectRatio = ratio
+        )
+        assertEquals(40.0, tooSmall.xMm, 0.01)
+        assertEquals(50.0, tooSmall.yMm, 0.01)
+        assertTrue(tooSmall.widthMm >= 24.99 && tooSmall.heightMm >= 24.99)
+        assertEquals(ratio, tooSmall.widthMm / tooSmall.heightMm, 0.001)
+
+        // 4. Drag far outside A4 margins: clamps cleanly within printable bounds
+        val clamped = DocumentCombinerEngine.resizePlacementFromCorner(
+            target = base,
+            corner = PlacementCorner.BOTTOM_RIGHT,
+            pointerXMm = 400.0,
+            pointerYMm = 500.0,
+            config = config,
+            aspectRatio = ratio
+        )
+        assertEquals(40.0, clamped.xMm, 0.01)
+        assertEquals(50.0, clamped.yMm, 0.01)
+        assertTrue(clamped.xMm + clamped.widthMm <= 202.01)
+        assertTrue(clamped.yMm + clamped.heightMm <= 289.01)
+        assertEquals(ratio, clamped.widthMm / clamped.heightMm, 0.001)
+
+        // 5. Rotated 90° placement: opposite world corner stays anchored & all corners stay inside sheet
+        val rotated = base.copy(xMm = 60.0, yMm = 80.0, widthMm = 60.0, heightMm = 80.0, rotationDegrees = 90f)
+        val origAnchor = DocumentCombinerEngine.cornerPositionMm(rotated, PlacementCorner.TOP_LEFT)
+        val resizedRot = DocumentCombinerEngine.resizePlacementFromCorner(
+            target = rotated,
+            corner = PlacementCorner.BOTTOM_RIGHT,
+            pointerXMm = 10.0,
+            pointerYMm = 200.0,
+            config = config,
+            aspectRatio = ratio
+        )
+        val newAnchor = DocumentCombinerEngine.cornerPositionMm(resizedRot, PlacementCorner.TOP_LEFT)
+        assertEquals(origAnchor.first, newAnchor.first, 0.01)
+        assertEquals(origAnchor.second, newAnchor.second, 0.01)
+        assertEquals(ratio, resizedRot.widthMm / resizedRot.heightMm, 0.001)
+        for (c in PlacementCorner.entries) {
+            val (cx, cy) = DocumentCombinerEngine.cornerPositionMm(resizedRot, c)
+            assertTrue("Corner $c x=$cx out of bounds", cx in 7.99..202.01)
+            assertTrue("Corner $c y=$cy out of bounds", cy in 7.99..289.01)
         }
     }
 }
