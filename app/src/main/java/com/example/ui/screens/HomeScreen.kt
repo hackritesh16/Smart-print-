@@ -606,7 +606,7 @@ private fun NeonGlassTile(
 ) {
     GlassCard(
         modifier = modifier.heightIn(min = 128.dp),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(26.dp),
         borderBrush = borderBrush,
         borderWidth = 1.25.dp,
         onClick = onClick
@@ -677,7 +677,7 @@ private fun FloatingGlassBottomDock(
     modifier: Modifier = Modifier
 ) {
     val dockFill = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0xEE101936), Color(0xF5070B1A)))
+        Brush.linearGradient(listOf(Color(0xCC162454), Color(0xBD0B1333)))
     } else {
         Brush.verticalGradient(listOf(Color(0xF2FFFFFF), Color(0xF5EEF4FF)))
     }
