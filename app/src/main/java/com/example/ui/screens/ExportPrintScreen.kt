@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import com.example.core.export.ExportFormat
 import com.example.core.model.QualityLevel
 import com.example.core.units.UnitConverter
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import com.example.ui.components.NeonGradientButton
 import com.example.ui.findActivity
 import com.example.ui.viewmodel.SmartIdUiState
 import com.example.ui.viewmodel.SmartIdViewModel
@@ -185,23 +187,17 @@ fun ExportPrintScreen(
 
                 // Primary Action: PRINT NOW (Android Print Service / Brother DCP-T730DW)
                 item {
-                    Button(
-                        onClick = { viewModel.printNow(context.findActivity()) },
+                    NeonGradientButton(
+                        text = "Print Now (Android Print Service)",
+                        leadingIcon = Icons.Default.Print,
+                        trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         enabled = layout.isValid && !uiState.isBusy && uiState.customers.isNotEmpty(),
+                        onClick = { viewModel.printNow(context.findActivity()) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp)
                             .testTag("export_print_now_button"),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Icon(Icons.Default.Print, contentDescription = null)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Print Now (Android Print Service)",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                        height = 56.dp
+                    )
                 }
 
                 // Export Buttons Grid (PDF, 300 DPI JPG, 300 DPI PNG, Share Sheet)
