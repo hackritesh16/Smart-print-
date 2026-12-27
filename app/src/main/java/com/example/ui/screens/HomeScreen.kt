@@ -133,7 +133,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 720.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 114.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // 1. Liquid Glass Brand Header
@@ -233,8 +233,8 @@ fun HomeScreen(
                                     .weight(1f)
                                     .testTag("home_doc_scanner_card"),
                                 icon = Icons.Default.DocumentScanner,
-                                title = "Scan & Combine",
-                                subtitle = "A4 docs & crop",
+                                title = "Scan Docs",
+                                subtitle = "A4 merge & crop",
                                 startColor = NeonElectricBlue,
                                 endColor = NeonCyan,
                                 borderBrush = GlassTokens.cyanVioletBorder,
@@ -388,7 +388,7 @@ fun HomeScreen(
                                 items(uiState.presets, key = { it.id }) { preset ->
                                     GlassCard(
                                         modifier = Modifier
-                                            .width(196.dp)
+                                            .width(228.dp)
                                             .testTag("preset_card_${preset.id}"),
                                         shape = RoundedCornerShape(16.dp),
                                         borderBrush = GlassTokens.subtleGlassBorder,
@@ -401,7 +401,8 @@ fun HomeScreen(
                                             Text(
                                                 text = preset.name,
                                                 style = MaterialTheme.typography.titleSmall,
-                                                maxLines = 1,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
@@ -529,8 +530,26 @@ fun HomeScreen(
                 }
             }
 
+            // Subtle bottom scrim so scrolled list text doesn't bleed under the floating dock
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(98.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
+                                MaterialTheme.colorScheme.background
+                            )
+                        )
+                    )
+            )
+
             // Floating Liquid Glass Bottom Navigation Dock (matching reference!)
             FloatingGlassBottomDock(
+                isDark = isDarkTheme,
                 onHome = {},
                 onScan = onOpenDocScanner,
                 onQuickAction = onSelectPhoto,
@@ -607,13 +626,14 @@ private fun NeonGlassTile(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -648,6 +668,7 @@ private fun NeonGlassTile(
 
 @Composable
 private fun FloatingGlassBottomDock(
+    isDark: Boolean,
     onHome: () -> Unit,
     onScan: () -> Unit,
     onQuickAction: () -> Unit,
@@ -655,11 +676,17 @@ private fun FloatingGlassBottomDock(
     onCalibrate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val dockFill = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0xEE101936), Color(0xF5070B1A)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xF2FFFFFF), Color(0xF5EEF4FF)))
+    }
     GlassCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(999.dp),
         borderBrush = GlassTokens.cyanVioletBorder,
-        borderWidth = 1.2.dp
+        borderWidth = 1.2.dp,
+        fillBrushOverride = dockFill
     ) {
         Row(
             modifier = Modifier
@@ -733,6 +760,7 @@ private fun SectionHeaderRow(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
             fontWeight = FontWeight.SemiBold
         )
     }

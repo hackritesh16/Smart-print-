@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -194,7 +196,9 @@ fun AuroraGlassBackground(
                 )
             }
         }
-        content()
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+            content()
+        }
     }
 }
 
@@ -207,27 +211,30 @@ fun GlassCard(
     shape: Shape = RoundedCornerShape(20.dp),
     borderBrush: Brush = GlassTokens.cyanVioletBorder,
     borderWidth: Dp = 1.15.dp,
+    fillBrushOverride: Brush? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background == DarkBackground
-    val fillBrush = if (isDark) {
+    val fillBrush = fillBrushOverride ?: if (isDark) {
         GlassTokens.glassFillBrush
     } else {
         Brush.verticalGradient(listOf(Color(0xE8FFFFFF), Color(0xD6F4F8FF)))
     }
     val effectiveBorder = if (isDark) borderBrush else GlassTokens.lightGlassBorder
 
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(brush = fillBrush, shape = shape)
-            .border(width = borderWidth, brush = effectiveBorder, shape = shape)
-            .then(
-                if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-            ),
-        content = content
-    )
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Column(
+            modifier = modifier
+                .clip(shape)
+                .background(brush = fillBrush, shape = shape)
+                .border(width = borderWidth, brush = effectiveBorder, shape = shape)
+                .then(
+                    if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+                ),
+            content = content
+        )
+    }
 }
 
 /**
