@@ -862,14 +862,14 @@ private fun ProjectRowCard(
                 )
             }
 
-            IconButton(onClick = onDuplicate, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onDuplicate, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Duplicate project",
                     modifier = Modifier.size(18.dp)
                 )
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = Icons.Default.DeleteOutline,
                     contentDescription = "Delete project",
@@ -950,21 +950,21 @@ private fun DocumentProjectRowCard(
                 )
             }
 
-            IconButton(onClick = onRename, modifier = Modifier.size(38.dp)) {
+            IconButton(onClick = onRename, modifier = Modifier.size(42.dp)) {
                 Icon(
                     imageVector = Icons.Default.Edit,
                     contentDescription = "Rename document project",
                     modifier = Modifier.size(18.dp)
                 )
             }
-            IconButton(onClick = onDuplicate, modifier = Modifier.size(38.dp)) {
+            IconButton(onClick = onDuplicate, modifier = Modifier.size(42.dp)) {
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Duplicate document project",
                     modifier = Modifier.size(18.dp)
                 )
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(38.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(42.dp)) {
                 Icon(
                     imageVector = Icons.Default.DeleteOutline,
                     contentDescription = "Delete document project",

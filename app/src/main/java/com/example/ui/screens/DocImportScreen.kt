@@ -145,8 +145,9 @@ fun DocImportScreen(
                 // Import Actions Card
                 item {
                     Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -155,23 +156,31 @@ fun DocImportScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(
-                                    Icons.Default.DocumentScanner,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Column {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Default.DocumentScanner,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Import Two or More Document Pages",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        text = "Import Document Pages",
+                                        style = MaterialTheme.typography.titleMedium
                                     )
                                     Text(
-                                        text = "Automatically detects edges, straightens skewed photos, and combines them onto one A4 sheet offline.",
+                                        text = "Auto edge crop, straighten & combine onto A4 offline.",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -330,18 +339,18 @@ private fun ImportedDocPageCard(
             }
             Column(horizontalAlignment = Alignment.End) {
                 Row {
-                    IconButton(onClick = onMoveUp, enabled = index > 0, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onMoveUp, enabled = index > 0, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onMoveDown, enabled = index < total - 1, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onMoveDown, enabled = index < total - 1, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(18.dp))
                     }
                 }
                 Row {
-                    IconButton(onClick = onReplace, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onReplace, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.SwapHoriz, contentDescription = "Replace page", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
                         Icon(
                             Icons.Default.DeleteOutline,
                             contentDescription = "Delete page",

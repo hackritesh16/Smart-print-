@@ -919,7 +919,7 @@ private fun DocSliderRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(valueText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                 if (showReset) {
-                    IconButton(onClick = onReset, modifier = Modifier.size(22.dp)) {
+                    IconButton(onClick = onReset, modifier = Modifier.size(36.dp)) {
                         Icon(
                             Icons.Default.RestartAlt,
                             contentDescription = "Reset $label",

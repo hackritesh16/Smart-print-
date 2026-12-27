@@ -163,27 +163,48 @@ fun ShopModeScreen(
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = "Combined Sheet Optimization",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = if (layout.isValid) {
-                                    "Paper: ${UnitConverter.formatDimensions(layout.pageWidthMm, layout.pageHeightMm, unit)} • ${layout.totalPages} page(s) needed • ${layout.remainingUnusedSlots} free slots remaining (${layout.paperUtilizationPercent}% utilization)"
-                                } else {
-                                    layout.errorMessage ?: "Add customers to pack sheets automatically."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Batch Sheet Optimization",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        text = if (layout.isValid) {
+                                            "${UnitConverter.formatDimensions(layout.pageWidthMm, layout.pageHeightMm, unit)} • ${layout.totalPages} pg • ${layout.remainingUnusedSlots} free slots"
+                                        } else {
+                                            layout.errorMessage ?: "Add customers to pack sheets automatically."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (layout.isValid) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer
+                                    ) {
+                                        Text(
+                                            text = "${layout.paperUtilizationPercent}%",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -359,7 +380,7 @@ private fun ShopCustomerCard(
                 ) {
                     FilledTonalIconButton(
                         onClick = { onCopiesChange((customer.copies - 1).coerceAtLeast(1)) },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(42.dp)
                     ) {
                         Icon(Icons.Default.Remove, contentDescription = "Minus", modifier = Modifier.size(16.dp))
                     }
@@ -370,7 +391,7 @@ private fun ShopCustomerCard(
                     )
                     FilledTonalIconButton(
                         onClick = { onCopiesChange((customer.copies + 1).coerceAtMost(100)) },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(42.dp)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Plus", modifier = Modifier.size(16.dp))
                     }
