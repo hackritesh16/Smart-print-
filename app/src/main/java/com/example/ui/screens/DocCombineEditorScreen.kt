@@ -171,7 +171,7 @@ fun DocCombineEditorScreen(
                 onPinchScale = { id, factor -> viewModel.resizePlacement(id, factor, recordUndo = false) },
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = 56.dp, bottom = 44.dp)
+                    .padding(top = 48.dp, bottom = if (selectedPlacement != null) 96.dp else 44.dp)
             )
 
             Row(
@@ -270,23 +270,62 @@ fun DocCombineEditorScreen(
                 }
             }
 
-            Surface(
-                color = Color(0xCC0F172A),
-                shape = RoundedCornerShape(999.dp),
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = if (selectedPlacement != null) {
-                        "Selected: ${UnitConverter.formatDimensions(selectedPlacement.widthMm, selectedPlacement.heightMm, unit)} • Drag corners to resize"
-                    } else {
-                        "Tap any document to move, resize, or rotate"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFE2E8F0),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                )
+                Surface(
+                    color = Color(0xCC0F172A),
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = if (selectedPlacement != null) {
+                            "Selected: ${UnitConverter.formatDimensions(selectedPlacement.widthMm, selectedPlacement.heightMm, unit)} • Drag corners to resize"
+                        } else {
+                            "Tap any document to edit, resize, or rotate"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFE2E8F0),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+                if (selectedPlacement != null) {
+                    Surface(
+                        color = Color(0xDD0F172A),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("doc_combine_fs_toolbar")
+                    ) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            item { ToolChipButton(Icons.Default.Remove, "Smaller") { viewModel.resizePlacement(selectedPlacement.placementId, 0.92, recordUndo = true) } }
+                            item { ToolChipButton(Icons.Default.Add, "Larger") { viewModel.resizePlacement(selectedPlacement.placementId, 1.08, recordUndo = true) } }
+                            item { ToolChipButton(Icons.AutoMirrored.Filled.RotateRight, "Rotate") { viewModel.rotatePlacement(selectedPlacement.placementId, 90f) } }
+                            item { ToolChipButton(Icons.Default.Crop, "Crop") { onEditDocumentScan(selectedPlacement.documentId) } }
+                            item {
+                                ToolChipButton(
+                                    if (selectedPlacement.lockAspectRatio) Icons.Default.Lock else Icons.Default.LockOpen,
+                                    if (selectedPlacement.lockAspectRatio) "Ratio Lock" else "Free Ratio"
+                                ) { viewModel.togglePlacementAspectLock(selectedPlacement.placementId) }
+                            }
+                            item { ToolChipButton(Icons.Default.AlignHorizontalCenter, "Center H") { viewModel.centerPlacement(selectedPlacement.placementId, horizontal = true, vertical = false) } }
+                            item { ToolChipButton(Icons.Default.AlignVerticalCenter, "Center V") { viewModel.centerPlacement(selectedPlacement.placementId, horizontal = false, vertical = true) } }
+                            item { ToolChipButton(Icons.Default.FlipToFront, "Forward") { viewModel.changePlacementZOrder(selectedPlacement.placementId, bringForward = true) } }
+                            item { ToolChipButton(Icons.Default.FlipToBack, "Backward") { viewModel.changePlacementZOrder(selectedPlacement.placementId, bringForward = false) } }
+                            item { ToolChipButton(Icons.Default.ContentCopy, "Duplicate") { viewModel.duplicatePlacement(selectedPlacement.placementId) } }
+                            item { ToolChipButton(Icons.Default.DeleteOutline, "Delete") { viewModel.deletePlacement(selectedPlacement.placementId) } }
+                            item { ToolChipButton(Icons.Default.RestartAlt, "Reset") { viewModel.resetPositionsToAuto() } }
+                        }
+                    }
+                }
             }
         }
         return
