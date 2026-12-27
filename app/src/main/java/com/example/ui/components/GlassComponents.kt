@@ -37,7 +37,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LogoFontFamily
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -406,15 +409,30 @@ fun GlassStatusPill(
 @Composable
 fun NeonSmartPrintWordmark() {
     val text = buildAnnotatedString {
-        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.ExtraBold)) {
+        withStyle(
+            SpanStyle(
+                color = MaterialTheme.colorScheme.onSurface,
+                fontFamily = LogoFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontStyle = FontStyle.Italic
+            )
+        ) {
             append("SMART ")
         }
-        withStyle(SpanStyle(brush = GlassTokens.neonCtaBrush, fontWeight = FontWeight.ExtraBold)) {
+        withStyle(
+            SpanStyle(
+                brush = GlassTokens.neonCtaBrush,
+                fontFamily = LogoFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontStyle = FontStyle.Italic
+            )
+        ) {
             append("PRINT")
         }
     }
     Text(
         text = text,
-        style = MaterialTheme.typography.titleLarge
+        fontSize = 18.sp,
+        letterSpacing = 1.0.sp
     )
 }
