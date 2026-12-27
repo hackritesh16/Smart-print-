@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -117,17 +117,52 @@ fun HomeScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = "Smart Print",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Passport Photo & Document Print Studio",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Print,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Smart Print",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer
+                                ) {
+                                    Text(
+                                        text = "OFFLINE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Passport Photo & A4 Studio",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 },
                 actions = {
@@ -169,7 +204,7 @@ fun HomeScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Hero Studio Card with Primary Select Photo Action
+                // 1. Primary Hero Card — Passport Photo Studio
                 item {
                     StudioHeroCard(
                         hasActiveSession = uiState.customers.isNotEmpty(),
@@ -180,7 +215,38 @@ fun HomeScreen(
                     )
                 }
 
-                // Quick Action Studio Grid
+                // 2. Core Workflows Bento Grid (Scan & Combine + Shop Mode side-by-side)
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        StudioBentoCard(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_doc_scanner_card"),
+                            icon = Icons.Default.DocumentScanner,
+                            badgeBg = MaterialTheme.colorScheme.secondary,
+                            badgeFg = MaterialTheme.colorScheme.onSecondary,
+                            title = "Scan & Combine",
+                            subtitle = "A4 multi-page docs with edge crop & filters",
+                            onClick = onOpenDocScanner
+                        )
+                        StudioBentoCard(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_shop_mode_card"),
+                            icon = Icons.Default.Groups,
+                            badgeBg = MaterialTheme.colorScheme.primary,
+                            badgeFg = MaterialTheme.colorScheme.onPrimary,
+                            title = "Shop Mode",
+                            subtitle = "Batch multiple customers on one sheet",
+                            onClick = onOpenShopMode
+                        )
+                    }
+                }
+
+                // 3. Quick Import Actions (Camera & Files)
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -193,8 +259,6 @@ fun HomeScreen(
                             icon = Icons.Default.CameraAlt,
                             title = "Camera",
                             subtitle = "Capture portrait",
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             onClick = onLaunchCamera
                         )
                         StudioActionTile(
@@ -204,120 +268,12 @@ fun HomeScreen(
                             icon = Icons.Default.FolderOpen,
                             title = "Files",
                             subtitle = "JPG, PNG, WebP",
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
                             onClick = onImportFiles
                         )
                     }
                 }
 
-                // Multi-Photo Shop Mode Feature Banner
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("home_shop_mode_card")
-                            .clickable(onClick = onOpenShopMode),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Groups,
-                                        contentDescription = "Multi-Photo Shop Mode",
-                                        tint = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Multi-Photo Shop Mode",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Text(
-                                    text = "Combine multiple customers & photo sizes on one sheet to eliminate paper waste.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = "Open Shop Mode",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                }
-
-                // Document Scan & Combine Feature Card
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("home_doc_scanner_card")
-                            .clickable(onClick = onOpenDocScanner),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.DocumentScanner,
-                                        contentDescription = "Document Scan & Combine",
-                                        tint = MaterialTheme.colorScheme.onSecondary
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Document Scan & Combine",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Text(
-                                    text = "Scan, adjust & print multiple documents on one sheet.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = "Open Document Scan & Combine",
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
-                }
-
-                // Quick Presets Strip
+                // 4. Studio Presets Strip
                 if (uiState.presets.isNotEmpty()) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -326,21 +282,10 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Tune,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.secondary
-                                    )
-                                    Text(
-                                        text = "Studio Presets",
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                }
+                                SectionHeaderRow(
+                                    icon = Icons.Default.Tune,
+                                    title = "Studio Presets"
+                                )
                                 Text(
                                     text = "Tap to load",
                                     style = MaterialTheme.typography.bodySmall,
@@ -362,7 +307,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Saved Projects Section
+                // 5. Saved Projects Section
                 item {
                     SectionHeaderRow(
                         icon = Icons.Default.FolderOpen,
@@ -373,7 +318,7 @@ fun HomeScreen(
                 if (uiState.savedProjectsList.isEmpty()) {
                     item {
                         EmptySectionPlaceholder(
-                            message = "Saved studio layouts will appear here for one-tap reopening and duplication."
+                            message = "Saved studio layouts appear here for one-tap reopening."
                         )
                     }
                 } else {
@@ -387,12 +332,12 @@ fun HomeScreen(
                     }
                 }
 
-                // Saved Document Combine Projects Section
+                // 6. Saved Document Combine Projects
                 if (docProjects.isNotEmpty()) {
                     item {
                         SectionHeaderRow(
                             icon = Icons.Default.DocumentScanner,
-                            title = "Document Combine Projects (${docProjects.size})"
+                            title = "Document Projects (${docProjects.size})"
                         )
                     }
                     items(docProjects, key = { "docproj_${it.id}" }) { docProject ->
@@ -409,7 +354,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Recent Prints Section
+                // 7. Recent Prints Section
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -425,7 +370,7 @@ fun HomeScreen(
                                 onClick = onClearRecentHistory,
                                 modifier = Modifier.testTag("clear_history_button")
                             ) {
-                                Text("Clear History")
+                                Text("Clear")
                             }
                         }
                     }
@@ -434,7 +379,7 @@ fun HomeScreen(
                 if (uiState.recentPrintsList.isEmpty()) {
                     item {
                         EmptySectionPlaceholder(
-                            message = "Your printed and exported sheets appear here automatically."
+                            message = "Printed and exported sheets appear here automatically."
                         )
                     }
                 } else {
@@ -448,32 +393,29 @@ fun HomeScreen(
                     }
                 }
 
-                // Offline Privacy Badge
+                // 8. Discreet Offline Privacy Footer
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "100% Offline Studio — No login required. Customer photos never leave this device.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "100% offline • Customer photos stay privately on device",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
         }
@@ -522,49 +464,51 @@ private fun StudioHeroCard(
     onContinueActiveSheet: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(24.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(215.dp)
+                .heightIn(min = 208.dp)
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_studio_hero_1796789268084),
                 contentDescription = "Passport photo sheet precision studio preview",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.matchParentSize()
             )
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
                     .background(
-                        Brush.verticalGradient(
+                        Brush.linearGradient(
                             colors = listOf(
-                                Color(0xCC0A192F),
-                                Color(0xE80F2A4A)
+                                Color(0xE60B172A),
+                                Color(0xCC1E3A5F)
                             )
                         )
                     )
             )
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .padding(20.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(
-                        color = Color(0x337CC4FF),
-                        shape = RoundedCornerShape(999.dp)
+                        color = Color(0x2E60A5FA),
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, Color(0x4493C5FD))
                     ) {
                         Text(
-                            text = "MILLIMETRE-ACCURATE • 300 DPI",
+                            text = "300 DPI • MM-ACCURATE",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFBDE2FF),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = Color(0xFFDBEAFE),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                         )
                     }
                     Text(
@@ -574,9 +518,9 @@ private fun StudioHeroCard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Exact physical dimensions, custom margins, cutting marks & Brother / Android print support.",
+                        text = "Exact dimensions, smart cutting guides & direct Android print.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFD6E4F8)
+                        color = Color(0xFFCBD5E1)
                     )
                 }
 
@@ -589,18 +533,18 @@ private fun StudioHeroCard(
                         onClick = onSelectPhoto,
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp)
+                            .height(48.dp)
                             .testTag("home_select_photo_button"),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color.White,
-                            contentColor = Color(0xFF0F2A4A)
+                            contentColor = Color(0xFF0F172A)
                         )
                     ) {
                         Icon(
                             imageVector = Icons.Default.AddPhotoAlternate,
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -614,11 +558,11 @@ private fun StudioHeroCard(
                         FilledTonalButton(
                             onClick = onContinueActiveSheet,
                             modifier = Modifier
-                                .height(50.dp)
+                                .height(48.dp)
                                 .testTag("home_continue_sheet_button"),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = Color(0xFF0061A4),
+                                containerColor = Color(0xFF2563EB),
                                 contentColor = Color.White
                             )
                         ) {
@@ -638,53 +582,125 @@ private fun StudioHeroCard(
 }
 
 @Composable
+private fun StudioBentoCard(
+    modifier: Modifier = Modifier,
+    icon: ImageVector,
+    badgeBg: Color,
+    badgeFg: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .heightIn(min = 132.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = badgeBg,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = badgeFg,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun StudioActionTile(
     modifier: Modifier,
     icon: ImageVector,
     title: String,
     subtitle: String,
-    containerColor: Color,
-    contentColor: Color,
     onClick: () -> Unit
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .heightIn(min = 60.dp)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(contentColor.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
+            Surface(
+                modifier = Modifier.size(36.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surface
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = contentColor,
-                    modifier = Modifier.size(22.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = contentColor
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = contentColor.copy(alpha = 0.78f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -700,10 +716,11 @@ private fun PresetQuickCard(
 ) {
     OutlinedCard(
         modifier = Modifier
-            .width(210.dp)
+            .width(196.dp)
             .clickable(onClick = onClick)
             .testTag("preset_card_${preset.id}"),
         shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
@@ -717,14 +734,16 @@ private fun PresetQuickCard(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "Photo: ${UnitConverter.formatDimensions(preset.config.photoWidthMm, preset.config.photoHeightMm, preset.config.displayUnit)}",
+                text = UnitConverter.formatDimensions(preset.config.photoWidthMm, preset.config.photoHeightMm, preset.config.displayUnit),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.secondary
             )
             Text(
-                text = "Paper: ${UnitConverter.formatDimensions(preset.config.effectivePaperWidthMm, preset.config.effectivePaperHeightMm, preset.config.displayUnit)}",
+                text = "Paper ${UnitConverter.formatDimensions(preset.config.effectivePaperWidthMm, preset.config.effectivePaperHeightMm, preset.config.displayUnit)}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -737,13 +756,13 @@ private fun SectionHeaderRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.primary
+            modifier = Modifier.size(17.dp),
+            tint = MaterialTheme.colorScheme.secondary
         )
         Text(
             text = title,
@@ -756,14 +775,15 @@ private fun SectionHeaderRow(
 private fun EmptySectionPlaceholder(message: String) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
             text = message,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(14.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
         )
     }
 }
@@ -784,6 +804,7 @@ private fun ProjectRowCard(
             .clickable(onClick = onOpen)
             .testTag("project_card_${project.id}"),
         shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
@@ -816,7 +837,7 @@ private fun ProjectRowCard(
                 }
             }
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = project.name,
                     style = MaterialTheme.typography.titleSmall,
@@ -841,18 +862,18 @@ private fun ProjectRowCard(
                 )
             }
 
-            IconButton(onClick = onDuplicate) {
+            IconButton(onClick = onDuplicate, modifier = Modifier.size(40.dp)) {
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Duplicate project",
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            IconButton(onClick = onDelete) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
                 Icon(
                     imageVector = Icons.Default.DeleteOutline,
                     contentDescription = "Delete project",
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.error
                 )
             }
@@ -877,6 +898,7 @@ private fun DocumentProjectRowCard(
             .clickable(onClick = onOpen)
             .testTag("doc_project_card_${project.id}"),
         shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
@@ -909,7 +931,7 @@ private fun DocumentProjectRowCard(
                 }
             }
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = project.name,
                     style = MaterialTheme.typography.titleSmall,
@@ -928,21 +950,21 @@ private fun DocumentProjectRowCard(
                 )
             }
 
-            IconButton(onClick = onRename) {
+            IconButton(onClick = onRename, modifier = Modifier.size(38.dp)) {
                 Icon(
                     imageVector = Icons.Default.Edit,
                     contentDescription = "Rename document project",
                     modifier = Modifier.size(18.dp)
                 )
             }
-            IconButton(onClick = onDuplicate) {
+            IconButton(onClick = onDuplicate, modifier = Modifier.size(38.dp)) {
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Duplicate document project",
                     modifier = Modifier.size(18.dp)
                 )
             }
-            IconButton(onClick = onDelete) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(38.dp)) {
                 Icon(
                     imageVector = Icons.Default.DeleteOutline,
                     contentDescription = "Delete document project",
