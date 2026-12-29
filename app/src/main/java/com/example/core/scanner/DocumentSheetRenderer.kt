@@ -30,6 +30,8 @@ import com.example.core.export.PdfDocumentMeta
 import com.example.core.imaging.PhotoEditProcessor
 import com.example.core.model.PageOrientation
 import com.example.core.model.PaperSizePreset
+import com.example.core.print.PrintJobProcessor
+import com.example.core.print.PrintSettings
 import com.example.core.units.UnitConverter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -279,26 +281,32 @@ class DocumentExportAndPrintManager(private val context: Context) {
         jobName: String,
         result: DocumentCombineResult,
         config: DocumentSheetConfig,
-        documentsById: Map<String, ScannedDocumentPage>
+        documentsById: Map<String, ScannedDocumentPage>,
+        printSettings: PrintSettings? = null
     ): Result<Unit> = runCatching {
         require(result.isValid && result.totalPages > 0) { result.errorMessage ?: "No document pages to print." }
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
             ?: error("Android Print Service is unavailable.")
 
-        val mediaSize = resolveMediaSize(config)
-        val attrs = PrintAttributes.Builder()
-            .setMediaSize(mediaSize)
-            .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-            .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
-            .setResolution(PrintAttributes.Resolution("doc_300", "300 DPI Document", 300, 300))
-            .build()
+        val attrs = if (printSettings != null) {
+            printSettings.toPrintAttributes("doc")
+        } else {
+            val mediaSize = resolveMediaSize(config)
+            PrintAttributes.Builder()
+                .setMediaSize(mediaSize)
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                .setResolution(PrintAttributes.Resolution("doc_300", "300 DPI Document", 300, 300))
+                .build()
+        }
 
         val adapter = CombinedDocPrintAdapter(
             cacheDir = context.cacheDir,
             jobName = jobName,
             result = result,
             config = config,
-            documentsById = documentsById
+            documentsById = documentsById,
+            printSettings = printSettings
         )
         checkNotNull(printManager.print(jobName, adapter, attrs)) { "Android did not create a print job." }
         Unit
@@ -380,10 +388,12 @@ private class CombinedDocPrintAdapter(
     private val jobName: String,
     private val result: DocumentCombineResult,
     private val config: DocumentSheetConfig,
-    private val documentsById: Map<String, ScannedDocumentPage>
+    private val documentsById: Map<String, ScannedDocumentPage>,
+    private val printSettings: PrintSettings?
 ) : PrintDocumentAdapter() {
 
     private var tempFile: File? = null
+    private var processedFile: File? = null
 
     override fun onLayout(
         oldAttributes: PrintAttributes?,
@@ -395,9 +405,14 @@ private class CombinedDocPrintAdapter(
         if (cancellationSignal?.isCanceled == true) {
             callback.onLayoutCancelled(); return
         }
+        val pageCount = if (printSettings != null) {
+            PrintJobProcessor.computeOutputPageCount(result.totalPages, printSettings)
+        } else {
+            result.totalPages
+        }
         val info = PrintDocumentInfo.Builder("$jobName.pdf")
             .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-            .setPageCount(result.totalPages)
+            .setPageCount(pageCount.coerceAtLeast(1))
             .build()
         callback.onLayoutFinished(info, true)
     }
@@ -415,7 +430,17 @@ private class CombinedDocPrintAdapter(
             val file = File(cacheDir, "doc_print_${System.currentTimeMillis()}.pdf")
             DocumentSheetRenderer.writeMultiPageDocumentPdf(file, result, config, documentsById)
             tempFile = file
-            FileInputStream(file).use { input ->
+
+            val finalFile = if (printSettings != null) {
+                val outPdf = File(cacheDir, "doc_print_processed_${System.currentTimeMillis()}.pdf")
+                PrintJobProcessor.processPdf(file, outPdf, printSettings)
+                processedFile = outPdf
+                outPdf
+            } else {
+                file
+            }
+
+            FileInputStream(finalFile).use { input ->
                 FileOutputStream(destination.fileDescriptor).use { output -> input.copyTo(output) }
             }
             callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
@@ -428,5 +453,7 @@ private class CombinedDocPrintAdapter(
     override fun onFinish() {
         tempFile?.delete()
         tempFile = null
+        processedFile?.delete()
+        processedFile = null
     }
 }

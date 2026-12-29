@@ -105,6 +105,7 @@ fun HomeScreen(
     onOpenShopMode: () -> Unit,
     onOpenDocScanner: () -> Unit,
     onOpenCalibration: () -> Unit,
+    onOpenPrintSettings: () -> Unit = {},
     onContinueActiveSheet: () -> Unit,
     onApplyPreset: (SavedPresetData) -> Unit,
     onOpenProject: (SavedProjectData) -> Unit,
@@ -174,6 +175,13 @@ fun HomeScreen(
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GlassIconCircle(
+                                icon = Icons.Default.Tune,
+                                contentDescription = "Print Settings",
+                                onClick = onOpenPrintSettings,
+                                tint = NeonCyan,
+                                modifier = Modifier.testTag("home_print_settings_button")
+                            )
                             GlassIconCircle(
                                 icon = Icons.Default.Straighten,
                                 contentDescription = "Print Calibration",

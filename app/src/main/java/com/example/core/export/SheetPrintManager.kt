@@ -17,6 +17,8 @@ import com.example.core.model.CustomerPhotoItem
 import com.example.core.model.PageOrientation
 import com.example.core.model.PaperSizePreset
 import com.example.core.model.PrintSheetConfig
+import com.example.core.print.PrintJobProcessor
+import com.example.core.print.PrintSettings
 import com.example.core.units.UnitConverter
 import java.io.File
 import java.io.FileInputStream
@@ -35,7 +37,8 @@ class SheetPrintManager(private val context: Context) {
         layout: SheetLayoutResult,
         config: PrintSheetConfig,
         customersById: Map<String, CustomerPhotoItem>,
-        calibration: CalibrationProfile?
+        calibration: CalibrationProfile?,
+        printSettings: PrintSettings? = null
     ): Result<Unit> = runCatching {
         require(layout.isValid && layout.pages.isNotEmpty()) {
             layout.errorMessage ?: "Nothing to print."
@@ -43,13 +46,17 @@ class SheetPrintManager(private val context: Context) {
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
             ?: error("Android Print Service is unavailable on this device.")
 
-        val mediaSize = resolvePrintMediaSize(config)
-        val attributes = PrintAttributes.Builder()
-            .setMediaSize(mediaSize)
-            .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-            .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
-            .setResolution(PrintAttributes.Resolution("smartid_300", "300 DPI Photo", 300, 300))
-            .build()
+        val attributes = if (printSettings != null) {
+            printSettings.toPrintAttributes("smartid")
+        } else {
+            val mediaSize = resolvePrintMediaSize(config)
+            PrintAttributes.Builder()
+                .setMediaSize(mediaSize)
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                .setResolution(PrintAttributes.Resolution("smartid_300", "300 DPI Photo", 300, 300))
+                .build()
+        }
 
         val adapter = SmartIdPrintDocumentAdapter(
             cacheDir = context.cacheDir,
@@ -57,7 +64,8 @@ class SheetPrintManager(private val context: Context) {
             layout = layout,
             config = config,
             customersById = customersById,
-            calibration = calibration
+            calibration = calibration,
+            printSettings = printSettings
         )
         checkNotNull(printManager.print(jobName, adapter, attributes)) {
             "Android did not create a print job."
@@ -136,10 +144,12 @@ private class SmartIdPrintDocumentAdapter(
     private val layout: SheetLayoutResult,
     private val config: PrintSheetConfig,
     private val customersById: Map<String, CustomerPhotoItem>,
-    private val calibration: CalibrationProfile?
+    private val calibration: CalibrationProfile?,
+    private val printSettings: PrintSettings?
 ) : PrintDocumentAdapter() {
 
     private var renderedPdfFile: File? = null
+    private var processedPdfFile: File? = null
 
     override fun onLayout(
         oldAttributes: PrintAttributes?,
@@ -153,9 +163,15 @@ private class SmartIdPrintDocumentAdapter(
             return
         }
 
+        val pageCount = if (printSettings != null) {
+            PrintJobProcessor.computeOutputPageCount(layout.pages.size, printSettings)
+        } else {
+            layout.pages.size
+        }
+
         val info = PrintDocumentInfo.Builder("$jobName.pdf")
             .setContentType(PrintDocumentInfo.CONTENT_TYPE_PHOTO)
-            .setPageCount(layout.pages.size)
+            .setPageCount(pageCount.coerceAtLeast(1))
             .build()
 
         callback.onLayoutFinished(info, true)
@@ -183,7 +199,16 @@ private class SmartIdPrintDocumentAdapter(
             )
             renderedPdfFile = tempPdf
 
-            FileInputStream(tempPdf).use { input ->
+            val finalFile = if (printSettings != null) {
+                val outPdf = File(cacheDir, "print_job_processed_${System.currentTimeMillis()}.pdf")
+                PrintJobProcessor.processPdf(tempPdf, outPdf, printSettings)
+                processedPdfFile = outPdf
+                outPdf
+            } else {
+                tempPdf
+            }
+
+            FileInputStream(finalFile).use { input ->
                 FileOutputStream(destination.fileDescriptor).use { output ->
                     input.copyTo(output)
                 }
@@ -198,6 +223,8 @@ private class SmartIdPrintDocumentAdapter(
     override fun onFinish() {
         renderedPdfFile?.delete()
         renderedPdfFile = null
+        processedPdfFile?.delete()
+        processedPdfFile = null
     }
 }
 

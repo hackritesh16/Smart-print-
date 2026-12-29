@@ -27,6 +27,7 @@ import com.example.core.model.PhotoEditParams
 import com.example.core.model.PhotoSizePreset
 import com.example.core.model.PhotoSpacing
 import com.example.core.model.PrintSheetConfig
+import com.example.core.print.PrintSettings
 import com.example.core.model.SavedPresetData
 import com.example.core.model.SavedProjectData
 import com.example.core.units.PhysicalUnit
@@ -700,7 +701,7 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun printNow(activity: Activity?) {
+    fun printNow(activity: Activity?, printSettings: PrintSettings? = null) {
         val state = _uiState.value
         if (!state.layout.isValid || state.layout.pages.isEmpty()) {
             postMessage(state.layout.errorMessage ?: "Add a photo before printing.")
@@ -718,7 +719,8 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
             layout = state.layout,
             config = state.config,
             customersById = map,
-            calibration = state.activeCalibration
+            calibration = state.activeCalibration,
+            printSettings = printSettings
         )
         if (result.isSuccess) {
             saveCurrentProject(

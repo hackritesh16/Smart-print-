@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.export.ExportFormat
 import com.example.core.model.QualityLevel
+import com.example.core.print.PrintSettings
 import com.example.core.units.UnitConverter
 import com.example.ui.findActivity
 import com.example.ui.viewmodel.SmartIdUiState
@@ -70,7 +73,9 @@ fun ExportPrintScreen(
     viewModel: SmartIdViewModel,
     onBack: () -> Unit,
     onLaunchShareIntent: (Intent) -> Unit,
-    onOpenCalibration: () -> Unit
+    onOpenCalibration: () -> Unit,
+    printSettings: PrintSettings = PrintSettings.DEFAULT,
+    onOpenPrintSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showSaveProjectDialog by remember { mutableStateOf(false) }
@@ -92,6 +97,9 @@ fun ExportPrintScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenPrintSettings, modifier = Modifier.testTag("export_print_settings_button")) {
+                        Icon(Icons.Default.Tune, contentDescription = "Print Settings")
+                    }
                     IconButton(onClick = onOpenCalibration, modifier = Modifier.testTag("export_calibration_button")) {
                         Icon(Icons.Default.Straighten, contentDescription = "Printer Calibration")
                     }
@@ -183,10 +191,52 @@ fun ExportPrintScreen(
                     }
                 }
 
+                // Print Settings Summary Card
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenPrintSettings)
+                            .testTag("export_print_settings_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Tune,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Print Settings",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = printSettings.shortSummary(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(onClick = onOpenPrintSettings) {
+                                Text("Customize")
+                            }
+                        }
+                    }
+                }
+
                 // Primary Action: PRINT NOW (Android Print Service / Brother DCP-T730DW)
                 item {
                     Button(
-                        onClick = { viewModel.printNow(context.findActivity()) },
+                        onClick = { viewModel.printNow(context.findActivity(), printSettings) },
                         enabled = layout.isValid && !uiState.isBusy && uiState.customers.isNotEmpty(),
                         modifier = Modifier
                             .fillMaxWidth()

@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -50,10 +51,12 @@ import com.example.ui.screens.ExportPrintScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PhotoEditorScreen
 import com.example.ui.screens.PreviewScreen
+import com.example.ui.screens.PrintSettingsScreen
 import com.example.ui.screens.SetupScreen
 import com.example.ui.screens.ShopModeScreen
 import com.example.ui.theme.SmartIdPrintTheme
 import com.example.ui.viewmodel.DocumentScannerViewModel
+import com.example.ui.viewmodel.PrintSettingsViewModel
 import com.example.ui.viewmodel.SmartIdViewModel
 
 object Routes {
@@ -61,6 +64,7 @@ object Routes {
     const val SETUP = "setup"
     const val PREVIEW = "preview"
     const val EXPORT = "export"
+    const val PRINT_SETTINGS = "print_settings"
     const val SHOP_MODE = "shop_mode"
     const val EDITOR = "editor/{customerId}"
     const val DOC_IMPORT = "doc_import"
@@ -86,6 +90,8 @@ fun SmartIdPrintApp(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val docUiState by docViewModel.uiState.collectAsStateWithLifecycle()
+    val printSettingsViewModel: PrintSettingsViewModel = viewModel()
+    val printSettings by printSettingsViewModel.settings.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     val isDark = uiState.darkThemeOverride ?: true
     val navController = rememberNavController()
@@ -337,6 +343,7 @@ fun SmartIdPrintApp(
                             navController.navigate(Routes.DOC_IMPORT)
                         },
                         onOpenCalibration = { showCalibrationDialog = true },
+                        onOpenPrintSettings = { navController.navigate(Routes.PRINT_SETTINGS) },
                         onContinueActiveSheet = {
                             val dest = if (uiState.isShopMode) Routes.SHOP_MODE else Routes.SETUP
                             navController.navigate(dest)
@@ -438,9 +445,19 @@ fun SmartIdPrintApp(
                     ExportPrintScreen(
                         uiState = uiState,
                         viewModel = viewModel,
+                        printSettings = printSettings,
                         onBack = { navController.popBackStack() },
                         onLaunchShareIntent = { launchShareIntent(it) },
-                        onOpenCalibration = { showCalibrationDialog = true }
+                        onOpenCalibration = { showCalibrationDialog = true },
+                        onOpenPrintSettings = { navController.navigate(Routes.PRINT_SETTINGS) }
+                    )
+                }
+
+                composable(Routes.PRINT_SETTINGS) {
+                    PrintSettingsScreen(
+                        settings = printSettings,
+                        viewModel = printSettingsViewModel,
+                        onBack = { navController.popBackStack() }
                     )
                 }
 
@@ -486,8 +503,10 @@ fun SmartIdPrintApp(
                     DocPreviewPrintScreen(
                         uiState = docUiState,
                         viewModel = docViewModel,
+                        printSettings = printSettings,
                         onBack = { navController.popBackStack() },
-                        onLaunchShareIntent = { launchShareIntent(it) }
+                        onLaunchShareIntent = { launchShareIntent(it) },
+                        onOpenPrintSettings = { navController.navigate(Routes.PRINT_SETTINGS) }
                     )
                 }
             }
