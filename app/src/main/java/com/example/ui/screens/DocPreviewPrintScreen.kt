@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.core.export.ExportFormat
+import com.example.core.print.PrintSettings
 import com.example.core.units.UnitConverter
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import com.example.ui.components.AuroraGlassBackground
@@ -83,7 +85,9 @@ fun DocPreviewPrintScreen(
     uiState: DocumentScannerUiState,
     viewModel: DocumentScannerViewModel,
     onBack: () -> Unit,
-    onLaunchShareIntent: (Intent) -> Unit
+    onLaunchShareIntent: (Intent) -> Unit,
+    printSettings: PrintSettings = PrintSettings.DEFAULT,
+    onOpenPrintSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val cfg = uiState.config
@@ -118,6 +122,9 @@ fun DocPreviewPrintScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenPrintSettings, modifier = Modifier.testTag("doc_print_settings_button")) {
+                        Icon(Icons.Default.Tune, contentDescription = "Print Settings")
+                    }
                     IconButton(onClick = { showSummaryDialog = true }) {
                         Icon(Icons.Default.Info, contentDescription = "Print details & tips")
                     }
@@ -169,7 +176,7 @@ fun DocPreviewPrintScreen(
                         leadingIcon = Icons.Default.Print,
                         trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         enabled = result.isValid && !uiState.isBusy && result.totalPages > 0,
-                        onClick = { viewModel.printNow(context.findActivity()) },
+                        onClick = { viewModel.printNow(context.findActivity(), printSettings) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("doc_print_now_button"),
@@ -177,6 +184,18 @@ fun DocPreviewPrintScreen(
                     )
 
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilledTonalButton(
+                                onClick = onOpenPrintSettings,
+                                modifier = Modifier.height(42.dp).testTag("doc_open_print_settings_chip"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Print Settings", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                         item {
                             FilledTonalButton(
                                 onClick = { viewModel.exportDocuments(ExportFormat.PDF) },

@@ -12,6 +12,7 @@ import com.example.core.imaging.ImageImportManager
 import com.example.core.model.PageMargins
 import com.example.core.model.PageOrientation
 import com.example.core.model.PaperSizePreset
+import com.example.core.print.PrintSettings
 import com.example.core.scanner.DocQuad
 import com.example.core.scanner.DocumentCombineLayoutMode
 import com.example.core.scanner.DocumentCombineResult
@@ -716,7 +717,7 @@ class DocumentScannerViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    fun printNow(activity: Activity?) {
+    fun printNow(activity: Activity?, printSettings: PrintSettings? = null) {
         val state = _uiState.value
         if (!state.combineResult.isValid || state.combineResult.totalPages <= 0) {
             postMessage(state.combineResult.errorMessage ?: "Add documents before printing.")
@@ -732,7 +733,8 @@ class DocumentScannerViewModel(application: Application) : AndroidViewModel(appl
             jobName = "SmartPrint_Docs_${state.documents.size}pages",
             result = state.combineResult,
             config = state.config,
-            documentsById = map
+            documentsById = map,
+            printSettings = printSettings
         )
         if (res.isSuccess) {
             saveDocumentProject("Print — ${state.documents.size} doc(s) (${state.combineResult.totalPages} sheet)", asRecentPrint = true)
