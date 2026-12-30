@@ -707,7 +707,7 @@ private fun FloatingGlassBottomDock(
             Box(
                 modifier = Modifier
                     .size(52.dp)
-                    .shadow(14.dp, CircleShape, ambientColor = NeonCyan, spotColor = NeonViolet)
+                    .shadow(6.dp, CircleShape, ambientColor = NeonCyan, spotColor = NeonViolet)
                     .clip(CircleShape)
                     .background(GlassTokens.neonCtaBrush)
                     .border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape)

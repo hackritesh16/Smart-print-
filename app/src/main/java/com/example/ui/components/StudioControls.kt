@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import android.graphics.Bitmap
+import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -236,6 +237,8 @@ fun ColorSwatchRow(
 /**
  * Exact physical-geometry sheet preview Canvas that mirrors SheetRenderer's PDF/300 DPI geometry.
  */
+private val SheetPreviewBitmapCache = LruCache<String, Bitmap>(24)
+
 @Composable
 fun RealisticSheetPreviewCanvas(
     page: LayoutPage,
@@ -245,22 +248,47 @@ fun RealisticSheetPreviewCanvas(
     showMarginGuides: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    // Prepare cropped/edited preview bitmaps off the main thread
-    var previewBitmaps by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
+    // Fast LruCache-backed preview bitmaps so LazyColumn scroll-back is instant (0ms, zero re-decode!).
+    val customersById = remember(customers) { customers.associateBy { it.id } }
+    fun cacheKeyFor(slot: com.example.core.layout.PlacedPhotoSlot, customer: CustomerPhotoItem): String {
+        val logicalW = if (slot.rotated90) slot.photoHeightMm else slot.photoWidthMm
+        val logicalH = if (slot.rotated90) slot.photoWidthMm else slot.photoHeightMm
+        return "${customer.id}|${customer.imagePath}|${customer.editParams.hashCode()}|${logicalW.toInt()}x${logicalH.toInt()}|${slot.rotated90}"
+    }
     val renderKey = remember(page, customers) {
-        customers.map { "${it.id}_${it.imagePath}_${it.editParams.hashCode()}_${it.useCustomSize}_${it.customWidthMm}_${it.customHeightMm}" } +
-            "${config.photoWidthMm}_${config.photoHeightMm}_${page.slots.any { it.rotated90 }}"
+        page.slots.mapNotNull { slot ->
+            val c = customersById[slot.customerId] ?: return@mapNotNull null
+            cacheKeyFor(slot, c)
+        }.distinct()
+    }
+    var previewBitmaps by remember(renderKey) {
+        val cached = mutableMapOf<String, Bitmap>()
+        for (slot in page.slots) {
+            val c = customersById[slot.customerId] ?: continue
+            val slotKey = "${slot.customerId}_${slot.rotated90}"
+            if (cached.containsKey(slotKey)) continue
+            val hit = synchronized(SheetPreviewBitmapCache) { SheetPreviewBitmapCache.get(cacheKeyFor(slot, c)) }
+            if (hit != null && !hit.isRecycled) {
+                cached[slotKey] = hit
+            }
+        }
+        mutableStateOf<Map<String, Bitmap>>(cached)
     }
 
     LaunchedEffect(renderKey) {
+        val missing = page.slots.distinctBy { "${it.customerId}_${it.rotated90}" }.filter { slot ->
+            val c = customersById[slot.customerId] ?: return@filter false
+            val hit = synchronized(SheetPreviewBitmapCache) { SheetPreviewBitmapCache.get(cacheKeyFor(slot, c)) }
+            hit == null || hit.isRecycled
+        }
+        if (missing.isEmpty()) return@LaunchedEffect
+
         val built = withContext(Dispatchers.Default) {
-            val map = mutableMapOf<String, Bitmap>()
-            val customersById = customers.associateBy { it.id }
-            val seen = mutableSetOf<String>()
-            for (slot in page.slots) {
+            val map = previewBitmaps.toMutableMap()
+            for (slot in missing) {
                 val key = "${slot.customerId}_${slot.rotated90}"
-                if (!seen.add(key)) continue
                 val customer = customersById[slot.customerId] ?: continue
+                val cKey = cacheKeyFor(slot, customer)
                 val logicalW = if (slot.rotated90) slot.photoHeightMm else slot.photoWidthMm
                 val logicalH = if (slot.rotated90) slot.photoWidthMm else slot.photoHeightMm
                 val aspect = (logicalW / logicalH).coerceIn(0.2, 5.0)
@@ -276,12 +304,14 @@ fun RealisticSheetPreviewCanvas(
                         edited.recycle()
                         rot
                     } else edited
+                    synchronized(SheetPreviewBitmapCache) {
+                        SheetPreviewBitmapCache.put(cKey, finalBmp)
+                    }
                     map[key] = finalBmp
                 }
             }
             map
         }
-        // Let GC reclaim superseded preview bitmaps safely to avoid recycled-bitmap draw races.
         previewBitmaps = built
     }
 

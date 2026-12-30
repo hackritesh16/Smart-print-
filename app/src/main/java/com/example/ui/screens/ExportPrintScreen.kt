@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -176,7 +177,7 @@ fun ExportPrintScreen(
             ) {
                 // Live Visual Sheet Preview (reflects AI BG removal, Paper, Orientation, Color/B&W, Margins, Scaling, Position!)
                 if (layout.isValid && layout.pages.isNotEmpty()) {
-                    item {
+                    item(key = "live_preview") {
                         val safePageIdx = previewPageIndex.coerceIn(0, layout.pages.lastIndex)
                         LiveExportPreviewCard(
                             pages = layout.pages,
@@ -193,7 +194,7 @@ fun ExportPrintScreen(
                 }
 
                 // Final Job Summary Card
-                item {
+                item(key = "job_summary") {
                     Card(
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -264,7 +265,7 @@ fun ExportPrintScreen(
                 }
 
                 // In-App Direct Printer Selector & Print Settings (Paper, Orientation, Color/B&W, Copies, Quality, Margins, Scaling, Position)
-                item {
+                item(key = "direct_printer_card") {
                     DirectPrinterCard(
                         directState = directState,
                         settings = directSettings,
@@ -278,7 +279,7 @@ fun ExportPrintScreen(
                 }
 
                 // Primary Action: DIRECT IN-APP PRINT (Zero System Print Session)
-                item {
+                item(key = "print_cta") {
                     Button(
                         onClick = {
                             if (!viewModel.printNow(directSettings)) {
@@ -304,7 +305,7 @@ fun ExportPrintScreen(
                 }
 
                 // Export Buttons Grid (PDF, 300 DPI JPG, 300 DPI PNG, Share Sheet)
-                item {
+                item(key = "export_buttons") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -357,7 +358,7 @@ fun ExportPrintScreen(
                             ) {
                                 Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Save JPG (300 DPI)")
+                                Text("Save JPG", maxLines = 1, softWrap = false)
                             }
                             OutlinedButton(
                                 onClick = { viewModel.exportSheet(ExportFormat.PNG) },
@@ -370,7 +371,7 @@ fun ExportPrintScreen(
                             ) {
                                 Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Save PNG (300 DPI)")
+                                Text("Save PNG", maxLines = 1, softWrap = false)
                             }
                         }
 
@@ -839,45 +840,18 @@ private fun ExportStyledSheetPreview(
                     } else Modifier
                 )
         ) {
-            var sheetSize by remember { mutableStateOf(IntSize.Zero) }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .onSizeChanged { sheetSize = it }
-            ) {
-                val placement = if (sheetSize.width > 0 && sheetSize.height > 0) {
-                    DirectPrintDocumentBuilder.computePlacementRect(
-                        sourceWidthPt = page.pageWidthMm.toFloat(),
-                        sourceHeightPt = page.pageHeightMm.toFloat(),
-                        pageWidthPt = targetW,
-                        pageHeightPt = targetH,
-                        marginLeftPt = directSettings.marginLeftMm.toFloat(),
-                        marginTopPt = directSettings.marginTopMm.toFloat(),
-                        marginRightPt = directSettings.marginRightMm.toFloat(),
-                        marginBottomPt = directSettings.marginBottomMm.toFloat(),
-                        scaling = directSettings.scaling,
-                        position = directSettings.position
-                    )
-                } else null
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val padL = maxWidth * fracL
+                val padR = maxWidth * fracR
+                val padT = maxHeight * fracT
+                val padB = maxHeight * fracB
 
-                val density = androidx.compose.ui.platform.LocalDensity.current.density
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(
-                            start = if (sheetSize.width > 0) (sheetSize.width * fracL / density).dp else 0.dp,
-                            end = if (sheetSize.width > 0) (sheetSize.width * fracR / density).dp else 0.dp,
-                            top = if (sheetSize.height > 0) (sheetSize.height * fracT / density).dp else 0.dp,
-                            bottom = if (sheetSize.height > 0) (sheetSize.height * fracB / density).dp else 0.dp
-                        ),
+                        .padding(start = padL, end = padR, top = padT, bottom = padB),
                     contentAlignment = alignment
                 ) {
-                    val tx = if (placement != null && sheetSize.width > 0) {
-                        ((placement.left + placement.width / 2f) - targetW / 2f) / targetW * sheetSize.width
-                    } else 0f
-                    val ty = if (placement != null && sheetSize.height > 0) {
-                        ((placement.top + placement.height / 2f) - targetH / 2f) / targetH * sheetSize.height
-                    } else 0f
                     RealisticSheetPreviewCanvas(
                         page = page,
                         config = config,
@@ -889,26 +863,16 @@ private fun ExportStyledSheetPreview(
                             .graphicsLayer {
                                 scaleX = scaleFactor
                                 scaleY = scaleFactor
-                                if (directSettings.scaling == DirectImageScaling.ACTUAL_SIZE && directSettings.hasMargins) {
-                                    translationX = tx * 0.2f
-                                    translationY = ty * 0.2f
-                                }
                             }
                     )
                 }
 
                 // Subtle extra-margin border hint when extra print margins > 0 mm
-                if (directSettings.hasMargins && sheetSize.width > 0 && sheetSize.height > 0) {
-                    val density = androidx.compose.ui.platform.LocalDensity.current.density
+                if (directSettings.hasMargins) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(
-                                start = (sheetSize.width * fracL / density).dp,
-                                end = (sheetSize.width * fracR / density).dp,
-                                top = (sheetSize.height * fracT / density).dp,
-                                bottom = (sheetSize.height * fracB / density).dp
-                            )
+                            .padding(start = padL, end = padR, top = padT, bottom = padB)
                             .border(1.dp, Color(0x882563EB))
                     )
                 }

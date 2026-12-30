@@ -123,7 +123,6 @@ fun DirectPrinterCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize(animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy))
             .testTag("direct_printer_card")
     ) {
         Column(
@@ -509,16 +508,21 @@ private fun DirectPrintSettingsBody(
 
         SettingGroupLabel("Position")
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             DirectImagePosition.entries.forEach { pos ->
+                val shortLabel = when (pos) {
+                    DirectImagePosition.CENTER -> "Center"
+                    DirectImagePosition.TOP_LEFT -> "Top-L"
+                    DirectImagePosition.TOP_CENTER -> "Top-C"
+                    DirectImagePosition.BOTTOM_CENTER -> "Bottom"
+                }
                 FilterChip(
                     selected = settings.position == pos,
                     onClick = { onSettingsChange(settings.copy(position = pos)) },
-                    label = { Text(pos.label, style = MaterialTheme.typography.labelSmall) }
+                    label = { Text(shortLabel, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) },
+                    modifier = Modifier.weight(1f)
                 )
             }
         }

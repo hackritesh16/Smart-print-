@@ -30,7 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -151,132 +153,112 @@ fun AuroraGlassBackground(
                 }
             )
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            if (isDark) {
-                // Deep royal blue luminous core (bottom-left)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF2563EB).copy(alpha = 0.88f), Color(0xFF1D4ED8).copy(alpha = 0.36f), Color.Transparent),
-                        center = Offset(w * 0.16f, h * 0.72f),
-                        radius = w * 0.95f
-                    ),
-                    radius = w * 0.95f,
-                    center = Offset(w * 0.16f, h * 0.72f)
-                )
-                // Vivid indigo-violet silk plume (top-right)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF7C3AED).copy(alpha = 0.78f), Color(0xFF4F46E5).copy(alpha = 0.35f), Color.Transparent),
-                        center = Offset(w * 0.88f, h * 0.28f),
-                        radius = w * 0.90f
-                    ),
-                    radius = w * 0.90f,
-                    center = Offset(w * 0.88f, h * 0.28f)
-                )
-                // Sculpted silk wave 1 (upper sweeping curve with luminous rim)
-                val wave1 = Path().apply {
-                    moveTo(-w * 0.1f, h * 0.0f)
-                    lineTo(w * 1.1f, h * 0.0f)
-                    lineTo(w * 1.1f, h * 0.48f)
-                    cubicTo(w * 0.72f, h * 0.62f, w * 0.50f, h * 0.18f, w * 0.12f, h * 0.34f)
-                    cubicTo(-w * 0.02f, h * 0.40f, -w * 0.08f, h * 0.32f, -w * 0.1f, h * 0.26f)
-                    close()
-                }
-                drawPath(
-                    path = wave1,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF0A1138).copy(alpha = 0.90f),
-                            Color(0xFF1E3A8A).copy(alpha = 0.68f),
-                            Color(0xFF6366F1).copy(alpha = 0.55f),
-                            Color(0xFFC4B5FD).copy(alpha = 0.52f)
-                        ),
-                        start = Offset(0f, 0f),
-                        end = Offset(w, h * 0.52f)
-                    )
-                )
-                // Crisp luminous silk ridge highlight 1
-                val ridge1 = Path().apply {
-                    moveTo(-w * 0.08f, h * 0.28f)
-                    cubicTo(w * 0.18f, h * 0.36f, w * 0.48f, h * 0.14f, w * 0.72f, h * 0.52f)
-                    cubicTo(w * 0.86f, h * 0.62f, w * 1.0f, h * 0.52f, w * 1.1f, h * 0.46f)
-                }
-                drawPath(
-                    path = ridge1,
-                    brush = Brush.horizontalGradient(
-                        listOf(
-                            Color(0xFF93C5FD).copy(alpha = 0.15f),
-                            Color(0xFFE0E7FF).copy(alpha = 0.48f),
-                            Color(0xFFC4B5FD).copy(alpha = 0.55f),
-                            Color(0xFF8B5CF6).copy(alpha = 0.20f)
+        // Cache all aurora gradients, silk wave Bezier Paths & strokes ONCE per screen size
+        // inside a GPU-promoted layer — eliminates per-frame allocations during 120Hz scrolling!
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer()
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    if (isDark) {
+                        val cobaltGlow = Brush.radialGradient(
+                            colors = listOf(Color(0xFF2563EB).copy(alpha = 0.88f), Color(0xFF1D4ED8).copy(alpha = 0.36f), Color.Transparent),
+                            center = Offset(w * 0.16f, h * 0.72f),
+                            radius = w * 0.95f
                         )
-                    ),
-                    style = Stroke(width = w * 0.055f)
-                )
-                // Lower sculpted silk wave 2 (soft periwinkle fold at bottom-right)
-                val wave2 = Path().apply {
-                    moveTo(-w * 0.1f, h * 1.05f)
-                    lineTo(-w * 0.1f, h * 0.78f)
-                    cubicTo(w * 0.22f, h * 0.60f, w * 0.52f, h * 0.88f, w * 1.1f, h * 0.54f)
-                    lineTo(w * 1.1f, h * 1.05f)
-                    close()
+                        val violetGlow = Brush.radialGradient(
+                            colors = listOf(Color(0xFF7C3AED).copy(alpha = 0.78f), Color(0xFF4F46E5).copy(alpha = 0.35f), Color.Transparent),
+                            center = Offset(w * 0.88f, h * 0.28f),
+                            radius = w * 0.90f
+                        )
+                        val wave1 = Path().apply {
+                            moveTo(-w * 0.1f, h * 0.0f)
+                            lineTo(w * 1.1f, h * 0.0f)
+                            lineTo(w * 1.1f, h * 0.48f)
+                            cubicTo(w * 0.72f, h * 0.62f, w * 0.50f, h * 0.18f, w * 0.12f, h * 0.34f)
+                            cubicTo(-w * 0.02f, h * 0.40f, -w * 0.08f, h * 0.32f, -w * 0.1f, h * 0.26f)
+                            close()
+                        }
+                        val wave1Brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFF0A1138).copy(alpha = 0.90f),
+                                Color(0xFF1E3A8A).copy(alpha = 0.68f),
+                                Color(0xFF6366F1).copy(alpha = 0.55f),
+                                Color(0xFFC4B5FD).copy(alpha = 0.52f)
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(w, h * 0.52f)
+                        )
+                        val ridge1 = Path().apply {
+                            moveTo(-w * 0.08f, h * 0.28f)
+                            cubicTo(w * 0.18f, h * 0.36f, w * 0.48f, h * 0.14f, w * 0.72f, h * 0.52f)
+                            cubicTo(w * 0.86f, h * 0.62f, w * 1.0f, h * 0.52f, w * 1.1f, h * 0.46f)
+                        }
+                        val ridge1Brush = Brush.horizontalGradient(
+                            listOf(
+                                Color(0xFF93C5FD).copy(alpha = 0.15f),
+                                Color(0xFFE0E7FF).copy(alpha = 0.48f),
+                                Color(0xFFC4B5FD).copy(alpha = 0.55f),
+                                Color(0xFF8B5CF6).copy(alpha = 0.20f)
+                            )
+                        )
+                        val ridge1Stroke = Stroke(width = w * 0.055f)
+                        val wave2 = Path().apply {
+                            moveTo(-w * 0.1f, h * 1.05f)
+                            lineTo(-w * 0.1f, h * 0.78f)
+                            cubicTo(w * 0.22f, h * 0.60f, w * 0.52f, h * 0.88f, w * 1.1f, h * 0.54f)
+                            lineTo(w * 1.1f, h * 1.05f)
+                            close()
+                        }
+                        val wave2Brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFF1D4ED8).copy(alpha = 0.70f),
+                                Color(0xFF4338CA).copy(alpha = 0.76f),
+                                Color(0xFFA78BFA).copy(alpha = 0.52f)
+                            ),
+                            start = Offset(0f, h),
+                            end = Offset(w, h * 0.55f)
+                        )
+                        val bloom = Brush.radialGradient(
+                            colors = listOf(Color(0xFFF5D0FE).copy(alpha = 0.30f), Color(0xFF818CF8).copy(alpha = 0.14f), Color.Transparent),
+                            center = Offset(w * 0.44f, h * 0.42f),
+                            radius = w * 0.42f
+                        )
+                        onDrawBehind {
+                            drawCircle(brush = cobaltGlow, radius = w * 0.95f, center = Offset(w * 0.16f, h * 0.72f))
+                            drawCircle(brush = violetGlow, radius = w * 0.90f, center = Offset(w * 0.88f, h * 0.28f))
+                            drawPath(path = wave1, brush = wave1Brush)
+                            drawPath(path = ridge1, brush = ridge1Brush, style = ridge1Stroke)
+                            drawPath(path = wave2, brush = wave2Brush)
+                            drawCircle(brush = bloom, radius = w * 0.42f, center = Offset(w * 0.44f, h * 0.42f))
+                            drawRect(color = Color(0x3605091F))
+                        }
+                    } else {
+                        val b1 = Brush.radialGradient(
+                            colors = listOf(Color(0xFF93C5FD).copy(alpha = 0.55f), Color.Transparent),
+                            center = Offset(w * 0.15f, h * 0.16f),
+                            radius = w * 0.82f
+                        )
+                        val b2 = Brush.radialGradient(
+                            colors = listOf(Color(0xFFC4B5FD).copy(alpha = 0.60f), Color.Transparent),
+                            center = Offset(w * 0.86f, h * 0.42f),
+                            radius = w * 0.82f
+                        )
+                        val b3 = Brush.radialGradient(
+                            colors = listOf(Color(0xFFBFDBFE).copy(alpha = 0.65f), Color.Transparent),
+                            center = Offset(w * 0.25f, h * 0.85f),
+                            radius = w * 0.80f
+                        )
+                        onDrawBehind {
+                            drawCircle(brush = b1, radius = w * 0.82f, center = Offset(w * 0.15f, h * 0.16f))
+                            drawCircle(brush = b2, radius = w * 0.82f, center = Offset(w * 0.86f, h * 0.42f))
+                            drawCircle(brush = b3, radius = w * 0.80f, center = Offset(w * 0.25f, h * 0.85f))
+                        }
+                    }
                 }
-                drawPath(
-                    path = wave2,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF1D4ED8).copy(alpha = 0.70f),
-                            Color(0xFF4338CA).copy(alpha = 0.76f),
-                            Color(0xFFA78BFA).copy(alpha = 0.52f)
-                        ),
-                        start = Offset(0f, h),
-                        end = Offset(w, h * 0.55f)
-                    )
-                )
-                // Soft warm rose-lavender internal refraction bloom (just like reference #2 center!)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFF5D0FE).copy(alpha = 0.30f), Color(0xFF818CF8).copy(alpha = 0.14f), Color.Transparent),
-                        center = Offset(w * 0.44f, h * 0.42f),
-                        radius = w * 0.42f
-                    ),
-                    radius = w * 0.42f,
-                    center = Offset(w * 0.44f, h * 0.42f)
-                )
-                // Gentle readability scrim so crisp white text stays >= 4.5:1 everywhere
-                drawRect(color = Color(0x3605091F))
-            } else {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF93C5FD).copy(alpha = 0.55f), Color.Transparent),
-                        center = Offset(w * 0.15f, h * 0.16f),
-                        radius = w * 0.82f
-                    ),
-                    radius = w * 0.82f,
-                    center = Offset(w * 0.15f, h * 0.16f)
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFC4B5FD).copy(alpha = 0.60f), Color.Transparent),
-                        center = Offset(w * 0.86f, h * 0.42f),
-                        radius = w * 0.82f
-                    ),
-                    radius = w * 0.82f,
-                    center = Offset(w * 0.86f, h * 0.42f)
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFBFDBFE).copy(alpha = 0.65f), Color.Transparent),
-                        center = Offset(w * 0.25f, h * 0.85f),
-                        radius = w * 0.80f
-                    ),
-                    radius = w * 0.80f,
-                    center = Offset(w * 0.25f, h * 0.85f)
-                )
-            }
-        }
+        )
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
             content()
         }
@@ -306,21 +288,23 @@ fun GlassCard(
             modifier = modifier
                 .clip(shape)
                 .background(brush = fillBrush, shape = shape)
-                .drawWithContent {
-                    drawContent()
-                    if (isDark) {
-                        // Subtle top-left liquid glass specular highlight sheen
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.14f),
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.06f)
-                                ),
-                                start = Offset.Zero,
-                                end = Offset(size.width, size.height)
-                            )
+                .drawWithCache {
+                    val sheen = if (isDark) {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.14f),
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.06f)
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height)
                         )
+                    } else null
+                    onDrawWithContent {
+                        drawContent()
+                        if (sheen != null) {
+                            drawRect(brush = sheen)
+                        }
                     }
                 }
                 .border(width = borderWidth, brush = effectiveBorder, shape = shape)
