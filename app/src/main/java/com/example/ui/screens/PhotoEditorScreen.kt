@@ -223,6 +223,7 @@ fun PhotoEditorScreen(
     val dimLabel = UnitConverter.formatDimensions(targetW, targetH, uiState.config.displayUnit)
 
     val context = LocalContext.current
+    var feedbackBanner by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         OfflineAiBackgroundRemover.ensureInitialized(context)
     }
@@ -276,7 +277,6 @@ fun PhotoEditorScreen(
     var showCustomColorDialog by remember { mutableStateOf(false) }
     var isApplyingDone by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
-    var feedbackBanner by remember { mutableStateOf<String?>(null) }
 
     // Two-tier preview bitmaps:
     // 1) sourceBitmap (~960px max) for crisp, low-RAM live GPU preview.
