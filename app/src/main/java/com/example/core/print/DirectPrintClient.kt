@@ -231,6 +231,7 @@ class DirectPrintClient(private val context: Context) {
                     }
                 }
                 conn.releaseInterface(intf)
+                Unit
             } finally {
                 conn.close()
             }
