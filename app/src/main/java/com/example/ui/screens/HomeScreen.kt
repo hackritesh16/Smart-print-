@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.core.model.SavedPresetData
 import com.example.core.model.SavedProjectData
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import com.example.core.scanner.DocumentProjectData
 import com.example.core.units.UnitConverter
 import com.example.ui.components.AuroraGlassBackground
@@ -150,17 +153,20 @@ fun HomeScreen(
                             Box(
                                 modifier = Modifier
                                     .size(46.dp)
-                                    .shadow(10.dp, RoundedCornerShape(14.dp), ambientColor = NeonCyan, spotColor = NeonViolet)
+                                    .shadow(12.dp, RoundedCornerShape(14.dp), ambientColor = NeonCyan, spotColor = NeonViolet)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(GlassTokens.neonCtaBrush)
-                                    .border(1.dp, Color.White.copy(alpha = 0.40f), RoundedCornerShape(14.dp)),
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFF0A143A), Color(0xFF1E3A8A), Color(0xFF4C1D95))
+                                        )
+                                    )
+                                    .border(1.1.dp, GlassTokens.specularRim, RoundedCornerShape(14.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Print,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(25.dp)
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_smart_print_mark),
+                                    contentDescription = "Smart Print logo",
+                                    modifier = Modifier.size(38.dp)
                                 )
                             }
                             Column {
