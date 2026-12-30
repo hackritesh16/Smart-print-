@@ -797,7 +797,7 @@ fun PhotoEditorScreen(
                     }
 
                     // Transient feedback toast inside canvas (e.g., face detected / reset confirmation)
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = feedbackBanner != null,
                         enter = fadeIn(tween(180)) + slideInVertically { -it / 2 },
                         exit = fadeOut(tween(180)) + slideOutVertically { -it / 2 },
