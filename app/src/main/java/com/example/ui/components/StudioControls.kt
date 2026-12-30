@@ -268,7 +268,7 @@ fun RealisticSheetPreviewCanvas(
                 val targetW = (targetH * aspect).roundToInt().coerceIn(80, 600)
                 val src = PhotoEditProcessor.decodeSampledBitmap(customer.imagePath, 900)
                 if (src != null) {
-                    val edited = PhotoEditProcessor.renderEditedPhoto(src, targetW, targetH, customer.editParams)
+                    val edited = PhotoEditProcessor.renderEditedPhoto(src, targetW, targetH, customer.editParams, imagePath = customer.imagePath)
                     src.recycle()
                     val finalBmp = if (slot.rotated90) {
                         val m = android.graphics.Matrix().apply { postRotate(90f) }
@@ -281,9 +281,8 @@ fun RealisticSheetPreviewCanvas(
             }
             map
         }
-        val previous = previewBitmaps
+        // Let GC reclaim superseded preview bitmaps safely to avoid recycled-bitmap draw races.
         previewBitmaps = built
-        previous.values.forEach { if (!it.isRecycled) it.recycle() }
     }
 
     Canvas(modifier = modifier.fillMaxSize()) {
