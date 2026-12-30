@@ -17,7 +17,10 @@ import com.example.core.scanner.DocumentCombineLayoutMode
 import com.example.core.scanner.DocumentCombineResult
 import com.example.core.scanner.DocumentCombinerEngine
 import com.example.core.scanner.DocumentEnhanceParams
+import com.example.core.print.DirectPrintController
+import com.example.core.print.DirectPrintJobSettings
 import com.example.core.scanner.DocumentExportAndPrintManager
+import com.example.core.scanner.DocumentSheetRenderer
 import com.example.core.scanner.DocumentFilterMode
 import com.example.core.scanner.DocumentImageProcessor
 import com.example.core.scanner.DocumentPlacement
@@ -85,6 +88,7 @@ class DocumentScannerViewModel(application: Application) : AndroidViewModel(appl
     )
     private val imageImportManager = ImageImportManager(application)
     val exportAndPrintManager = DocumentExportAndPrintManager(application)
+    val directPrint: DirectPrintController = DirectPrintController.getInstance(application)
 
     private val _uiState = MutableStateFlow(DocumentScannerUiState())
     val uiState: StateFlow<DocumentScannerUiState> = _uiState.asStateFlow()
@@ -716,29 +720,35 @@ class DocumentScannerViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    fun printNow(activity: Activity?) {
+    /** Starts direct in-app printing for combined document sheets (zero Android PrintManager dialog). */
+    fun printNow(settings: DirectPrintJobSettings? = null): Boolean {
         val state = _uiState.value
         if (!state.combineResult.isValid || state.combineResult.totalPages <= 0) {
             postMessage(state.combineResult.errorMessage ?: "Add documents before printing.")
-            return
+            return false
+        }
+        if (directPrint.uiState.value.selectedPrinter == null) {
+            return false
         }
         val map = state.documents.associateBy { it.id }
-        if (activity == null) {
-            postMessage(NO_ACTIVITY_PRINT_MESSAGE)
-            return
-        }
-        val res = exportAndPrintManager.printCombinedDocuments(
-            activity = activity,
-            jobName = "SmartPrint_Docs_${state.documents.size}pages",
-            result = state.combineResult,
-            config = state.config,
-            documentsById = map
+        val docCount = state.documents.size
+        val totalSheets = state.combineResult.totalPages
+        directPrint.printPdfJob(
+            jobName = "SmartPrint_Docs_${docCount}pages",
+            settings = settings ?: DirectPrintJobSettings.fromDocumentConfig(state.config),
+            sourcePdfProvider = { targetPdf ->
+                DocumentSheetRenderer.writeMultiPageDocumentPdf(
+                    outputFile = targetPdf,
+                    result = state.combineResult,
+                    config = state.config,
+                    documentsById = map
+                )
+            },
+            onCompleted = {
+                saveDocumentProject("Print — $docCount doc(s) ($totalSheets sheet)", asRecentPrint = true)
+            }
         )
-        if (res.isSuccess) {
-            saveDocumentProject("Print — ${state.documents.size} doc(s) (${state.combineResult.totalPages} sheet)", asRecentPrint = true)
-        } else {
-            postMessage(printFailureMessage(res.exceptionOrNull()))
-        }
+        return true
     }
 
     private fun updateDocument(documentId: String, transform: (ScannedDocumentPage) -> ScannedDocumentPage) {

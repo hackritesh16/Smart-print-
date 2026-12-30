@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,7 +60,10 @@ import androidx.compose.ui.unit.dp
 import com.example.core.export.ExportFormat
 import com.example.core.model.QualityLevel
 import com.example.core.units.UnitConverter
-import com.example.ui.findActivity
+import com.example.core.print.DirectPrintJobSettings
+import com.example.ui.components.DirectPrintProgressDialog
+import com.example.ui.components.DirectPrinterCard
+import com.example.ui.components.PrinterPickerDialog
 import com.example.ui.viewmodel.SmartIdUiState
 import com.example.ui.viewmodel.SmartIdViewModel
 
@@ -72,9 +76,19 @@ fun ExportPrintScreen(
     onLaunchShareIntent: (Intent) -> Unit,
     onOpenCalibration: () -> Unit
 ) {
-    val context = LocalContext.current
     var showSaveProjectDialog by remember { mutableStateOf(false) }
+    var showPrinterPicker by remember { mutableStateOf(false) }
+    var printAfterSelecting by remember { mutableStateOf(false) }
     var projectNameInput by remember(uiState.currentProjectName) { mutableStateOf(uiState.currentProjectName) }
+    val directState by viewModel.directPrint.uiState.collectAsState()
+    var directSettings by remember(
+        uiState.config.paperPresetId,
+        uiState.config.paperWidthMm,
+        uiState.config.paperHeightMm,
+        uiState.config.orientation
+    ) {
+        mutableStateOf(DirectPrintJobSettings.fromSheetConfig(uiState.config))
+    }
 
     val cfg = uiState.config
     val layout = uiState.layout
@@ -183,11 +197,30 @@ fun ExportPrintScreen(
                     }
                 }
 
-                // Primary Action: PRINT NOW (Android Print Service / Brother DCP-T730DW)
+                // In-App Direct Printer Selector & Print Settings (Paper, Orientation, Color/B&W, Copies, Quality, Margins, Scaling, Position)
+                item {
+                    DirectPrinterCard(
+                        directState = directState,
+                        settings = directSettings,
+                        onSettingsChange = { directSettings = it },
+                        onOpenPrinterPicker = {
+                            printAfterSelecting = false
+                            showPrinterPicker = true
+                        },
+                        onRefreshStatus = { viewModel.directPrint.refreshSelectedPrinterStatus() }
+                    )
+                }
+
+                // Primary Action: DIRECT IN-APP PRINT (Zero System Print Session)
                 item {
                     Button(
-                        onClick = { viewModel.printNow(context.findActivity()) },
-                        enabled = layout.isValid && !uiState.isBusy && uiState.customers.isNotEmpty(),
+                        onClick = {
+                            if (!viewModel.printNow(directSettings)) {
+                                printAfterSelecting = true
+                                showPrinterPicker = true
+                            }
+                        },
+                        enabled = layout.isValid && !uiState.isBusy && !directState.jobState.isActive && uiState.customers.isNotEmpty(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp)
@@ -197,7 +230,7 @@ fun ExportPrintScreen(
                         Icon(Icons.Default.Print, contentDescription = null)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Print Now (Android Print Service)",
+                            text = if (directState.selectedPrinter == null) "Select Printer & Print" else "Print Directly",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -366,7 +399,7 @@ fun ExportPrintScreen(
                                 )
                             }
                             Text(
-                                text = "• In the system print dialog, select the exact matching paper size (e.g., 4×6 in Photo Glossy or A4) and set scaling to 100% / Actual Size — avoid Fit-to-Page.",
+                                text = "• Smart Print prints directly over Wi-Fi IPP (port 631 /ipp/print), RAW TCP (9100), or USB OTG — keeping your exact paper size, orientation, color/B&W, copies, quality, margins, and 100% Actual Size scale inside the app.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -388,6 +421,34 @@ fun ExportPrintScreen(
             }
         }
     }
+
+    if (showPrinterPicker) {
+        PrinterPickerDialog(
+            controller = viewModel.directPrint,
+            directState = directState,
+            onDismiss = {
+                showPrinterPicker = false
+                printAfterSelecting = false
+            },
+            onPrinterChosen = {
+                if (printAfterSelecting) {
+                    printAfterSelecting = false
+                    viewModel.printNow(directSettings)
+                }
+            }
+        )
+    }
+
+    DirectPrintProgressDialog(
+        jobState = directState.jobState,
+        onCancel = { viewModel.directPrint.cancelActiveJob() },
+        onDismiss = { viewModel.directPrint.dismissJobState() },
+        onRetry = { viewModel.printNow(directSettings) },
+        onChangePrinter = {
+            printAfterSelecting = false
+            showPrinterPicker = true
+        }
+    )
 
     if (showSaveProjectDialog) {
         AlertDialog(

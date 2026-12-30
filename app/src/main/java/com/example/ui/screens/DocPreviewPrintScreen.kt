@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,7 +74,10 @@ import com.example.core.units.UnitConverter
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import com.example.ui.components.AuroraGlassBackground
 import com.example.ui.components.NeonGradientButton
-import com.example.ui.findActivity
+import com.example.core.print.DirectPrintJobSettings
+import com.example.ui.components.CompactDirectPrinterBar
+import com.example.ui.components.DirectPrintProgressDialog
+import com.example.ui.components.PrinterPickerDialog
 import com.example.ui.viewmodel.DocumentScannerUiState
 import com.example.ui.viewmodel.DocumentScannerViewModel
 
@@ -97,6 +101,17 @@ fun DocPreviewPrintScreen(
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var showSummaryDialog by remember { mutableStateOf(false) }
+    var showPrinterPicker by remember { mutableStateOf(false) }
+    var printAfterSelecting by remember { mutableStateOf(false) }
+    val directState by viewModel.directPrint.uiState.collectAsState()
+    var directSettings by remember(
+        cfg.paperPresetId,
+        cfg.paperWidthMm,
+        cfg.paperHeightMm,
+        cfg.orientation
+    ) {
+        mutableStateOf(DirectPrintJobSettings.fromDocumentConfig(cfg))
+    }
     var projectName by remember(uiState.currentProjectName) { mutableStateOf(uiState.currentProjectName) }
 
     Scaffold(
@@ -164,12 +179,27 @@ fun DocPreviewPrintScreen(
                         }
                     }
 
+                    CompactDirectPrinterBar(
+                        directState = directState,
+                        settings = directSettings,
+                        onSettingsChange = { directSettings = it },
+                        onOpenPrinterPicker = {
+                            printAfterSelecting = false
+                            showPrinterPicker = true
+                        }
+                    )
+
                     NeonGradientButton(
-                        text = "Print Now",
+                        text = if (directState.selectedPrinter == null) "Select Printer & Print" else "Print Directly",
                         leadingIcon = Icons.Default.Print,
                         trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        enabled = result.isValid && !uiState.isBusy && result.totalPages > 0,
-                        onClick = { viewModel.printNow(context.findActivity()) },
+                        enabled = result.isValid && !uiState.isBusy && !directState.jobState.isActive && result.totalPages > 0,
+                        onClick = {
+                            if (!viewModel.printNow(directSettings)) {
+                                printAfterSelecting = true
+                                showPrinterPicker = true
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("doc_print_now_button"),
@@ -378,6 +408,34 @@ fun DocPreviewPrintScreen(
             }
         )
     }
+
+    if (showPrinterPicker) {
+        PrinterPickerDialog(
+            controller = viewModel.directPrint,
+            directState = directState,
+            onDismiss = {
+                showPrinterPicker = false
+                printAfterSelecting = false
+            },
+            onPrinterChosen = {
+                if (printAfterSelecting) {
+                    printAfterSelecting = false
+                    viewModel.printNow(directSettings)
+                }
+            }
+        )
+    }
+
+    DirectPrintProgressDialog(
+        jobState = directState.jobState,
+        onCancel = { viewModel.directPrint.cancelActiveJob() },
+        onDismiss = { viewModel.directPrint.dismissJobState() },
+        onRetry = { viewModel.printNow(directSettings) },
+        onChangePrinter = {
+            printAfterSelecting = false
+            showPrinterPicker = true
+        }
+    )
 
     if (showSaveDialog) {
         AlertDialog(

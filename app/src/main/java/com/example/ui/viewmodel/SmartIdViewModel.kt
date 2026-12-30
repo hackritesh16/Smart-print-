@@ -10,6 +10,8 @@ import com.example.core.export.ExportFormat
 import com.example.core.export.ExportOutcome
 import com.example.core.export.SheetExportManager
 import com.example.core.export.SheetPrintManager
+import com.example.core.print.DirectPrintController
+import com.example.core.print.DirectPrintJobSettings
 import com.example.core.imaging.ImageImportManager
 import com.example.core.imaging.PhotoEditProcessor
 import com.example.core.layout.PrintLayoutEngine
@@ -88,6 +90,7 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
     val imageImportManager = ImageImportManager(application)
     val exportManager = SheetExportManager(application)
     val printManager = SheetPrintManager(application)
+    val directPrint: DirectPrintController = printManager.directPrint
 
     private val _uiState = MutableStateFlow(SmartIdUiState())
     val uiState: StateFlow<SmartIdUiState> = _uiState.asStateFlow()
@@ -634,14 +637,19 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Returns the failure text, or null when the print dialog was requested successfully. */
-    fun printCalibrationSheet(activity: Activity?): String? {
-        if (activity == null) return NO_ACTIVITY_PRINT_MESSAGE.also(::postMessage)
+    /** Starts direct in-app printing for the calibration reference sheet (no Android system print dialog). */
+    fun printCalibrationSheet(settings: DirectPrintJobSettings? = null): Boolean {
         val state = _uiState.value
+        if (directPrint.uiState.value.selectedPrinter == null) {
+            return false
+        }
         val calib = state.activeCalibration ?: CalibrationProfile()
-        val error = printManager.printCalibrationSheet(activity, state.config, calib).exceptionOrNull()
-            ?: return null
-        return printFailureMessage(error).also(::postMessage)
+        printManager.printCalibrationSheetDirect(
+            config = state.config,
+            calibration = calib,
+            settings = settings ?: DirectPrintJobSettings.fromSheetConfig(state.config)
+        )
+        return true
     }
 
     // Export & Print
@@ -700,34 +708,33 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun printNow(activity: Activity?) {
+    /** Starts direct in-app printing for the passport photo sheet (zero Android PrintManager dialog). */
+    fun printNow(settings: DirectPrintJobSettings? = null): Boolean {
         val state = _uiState.value
         if (!state.layout.isValid || state.layout.pages.isEmpty()) {
             postMessage(state.layout.errorMessage ?: "Add a photo before printing.")
-            return
+            return false
+        }
+        if (directPrint.uiState.value.selectedPrinter == null) {
+            return false
         }
         val jobName = "SmartIDPrint_${state.layout.totalCopiesPlaced}x_${state.config.photoWidthMm.toInt()}x${state.config.photoHeightMm.toInt()}mm"
         val map = state.customers.associateBy { it.id }
-        if (activity == null) {
-            postMessage(NO_ACTIVITY_PRINT_MESSAGE)
-            return
-        }
-        val result = printManager.printSheet(
-            activity = activity,
+        printManager.printSheetDirect(
             jobName = jobName,
             layout = state.layout,
             config = state.config,
             customersById = map,
-            calibration = state.activeCalibration
+            calibration = state.activeCalibration,
+            settings = settings ?: DirectPrintJobSettings.fromSheetConfig(state.config),
+            onCompleted = {
+                saveCurrentProject(
+                    name = "Print Job — ${state.layout.totalCopiesPlaced} copies (${state.layout.totalPages} pg)",
+                    asRecentPrint = true
+                )
+            }
         )
-        if (result.isSuccess) {
-            saveCurrentProject(
-                name = "Print Job — ${state.layout.totalCopiesPlaced} copies (${state.layout.totalPages} pg)",
-                asRecentPrint = true
-            )
-        } else {
-            postMessage(printFailureMessage(result.exceptionOrNull()))
-        }
+        return true
     }
 
     fun startFreshSingleMode() {

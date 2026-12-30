@@ -1,6 +1,5 @@
 package com.example.core.scanner
 
-import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -22,14 +21,11 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.provider.MediaStore
-import android.util.Log
 import androidx.core.content.FileProvider
 import com.example.core.export.ExportFormat
 import com.example.core.export.ExportOutcome
 import com.example.core.export.PdfDocumentMeta
 import com.example.core.imaging.PhotoEditProcessor
-import com.example.core.model.PageOrientation
-import com.example.core.model.PaperSizePreset
 import com.example.core.units.UnitConverter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,7 +40,7 @@ import kotlin.math.roundToInt
 
 /**
  * Shared millimeter-accurate renderer, exporter (PDF / 300 DPI JPG / 300 DPI PNG),
- * and Android PrintManager integration for Combined Document Sheets.
+ * for Combined Document Sheets (direct printing handled by DirectPrintController).
  */
 object DocumentSheetRenderer {
 
@@ -273,37 +269,6 @@ class DocumentExportAndPrintManager(private val context: Context) {
         }
     }
 
-    /** [activity] must be the foreground Activity: PrintManager.print() rejects any other context. */
-    fun printCombinedDocuments(
-        activity: Activity,
-        jobName: String,
-        result: DocumentCombineResult,
-        config: DocumentSheetConfig,
-        documentsById: Map<String, ScannedDocumentPage>
-    ): Result<Unit> = runCatching {
-        require(result.isValid && result.totalPages > 0) { result.errorMessage ?: "No document pages to print." }
-        val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-            ?: error("Android Print Service is unavailable.")
-
-        val mediaSize = resolveMediaSize(config)
-        val attrs = PrintAttributes.Builder()
-            .setMediaSize(mediaSize)
-            .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-            .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
-            .setResolution(PrintAttributes.Resolution("doc_300", "300 DPI Document", 300, 300))
-            .build()
-
-        val adapter = CombinedDocPrintAdapter(
-            cacheDir = context.cacheDir,
-            jobName = jobName,
-            result = result,
-            config = config,
-            documentsById = documentsById
-        )
-        checkNotNull(printManager.print(jobName, adapter, attrs)) { "Android did not create a print job." }
-        Unit
-    }.onFailure { Log.e("DocumentPrintManager", "Could not start print job \"$jobName\"", it) }
-
     fun buildShareIntent(outcome: ExportOutcome): Intent {
         val intent = if (outcome.shareUris.size == 1) {
             Intent(Intent.ACTION_SEND).apply {
@@ -320,24 +285,6 @@ class DocumentExportAndPrintManager(private val context: Context) {
         }
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return Intent.createChooser(intent, "Share Combined Document Sheet")
-    }
-
-    companion object {
-        fun resolveMediaSize(config: DocumentSheetConfig): PrintAttributes.MediaSize {
-            val base = when (config.paperPresetId) {
-                PaperSizePreset.A4.id -> PrintAttributes.MediaSize.ISO_A4
-                PaperSizePreset.US_LETTER.id -> PrintAttributes.MediaSize.NA_LETTER
-                PaperSizePreset.PHOTO_4X6.id -> PrintAttributes.MediaSize.NA_INDEX_4X6
-                PaperSizePreset.PHOTO_5X7.id -> PrintAttributes.MediaSize("SMART_PRINT_5X7", "5 × 7 in", 5000, 7000)
-                else -> PrintAttributes.MediaSize(
-                    "SMART_PRINT_DOC_CUSTOM",
-                    "Custom Document Sheet",
-                    UnitConverter.mmToMils(minOf(config.paperWidthMm, config.paperHeightMm)).coerceAtLeast(1000),
-                    UnitConverter.mmToMils(maxOf(config.paperWidthMm, config.paperHeightMm)).coerceAtLeast(1000)
-                )
-            }
-            return if (config.orientation == PageOrientation.LANDSCAPE) base.asLandscape() else base.asPortrait()
-        }
     }
 
     private fun saveToDownloads(source: File, fileName: String, mimeType: String): Uri? = runCatching {
@@ -373,60 +320,4 @@ class DocumentExportAndPrintManager(private val context: Context) {
             uri
         } else null
     }.getOrNull()
-}
-
-private class CombinedDocPrintAdapter(
-    private val cacheDir: File,
-    private val jobName: String,
-    private val result: DocumentCombineResult,
-    private val config: DocumentSheetConfig,
-    private val documentsById: Map<String, ScannedDocumentPage>
-) : PrintDocumentAdapter() {
-
-    private var tempFile: File? = null
-
-    override fun onLayout(
-        oldAttributes: PrintAttributes?,
-        newAttributes: PrintAttributes?,
-        cancellationSignal: CancellationSignal?,
-        callback: LayoutResultCallback,
-        extras: Bundle?
-    ) {
-        if (cancellationSignal?.isCanceled == true) {
-            callback.onLayoutCancelled(); return
-        }
-        val info = PrintDocumentInfo.Builder("$jobName.pdf")
-            .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-            .setPageCount(result.totalPages)
-            .build()
-        callback.onLayoutFinished(info, true)
-    }
-
-    override fun onWrite(
-        pages: Array<out PageRange>,
-        destination: ParcelFileDescriptor,
-        cancellationSignal: CancellationSignal?,
-        callback: WriteResultCallback
-    ) {
-        if (cancellationSignal?.isCanceled == true) {
-            callback.onWriteCancelled(); return
-        }
-        try {
-            val file = File(cacheDir, "doc_print_${System.currentTimeMillis()}.pdf")
-            DocumentSheetRenderer.writeMultiPageDocumentPdf(file, result, config, documentsById)
-            tempFile = file
-            FileInputStream(file).use { input ->
-                FileOutputStream(destination.fileDescriptor).use { output -> input.copyTo(output) }
-            }
-            callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
-        } catch (e: Exception) {
-            Log.e("DocumentPrintManager", "Failed to render combined document", e)
-            callback.onWriteFailed(e.message ?: "Failed to prepare combined document for printing.")
-        }
-    }
-
-    override fun onFinish() {
-        tempFile?.delete()
-        tempFile = null
-    }
 }

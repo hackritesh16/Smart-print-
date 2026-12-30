@@ -41,6 +41,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.core.model.CalibrationProfile
+import com.example.ui.components.DirectPrintProgressDialog
+import com.example.ui.components.PrinterPickerDialog
 import com.example.ui.screens.CalibrationDialog
 import com.example.ui.screens.DocCombineEditorScreen
 import com.example.ui.screens.DocImportScreen
@@ -95,6 +97,8 @@ fun SmartIdPrintApp(
     var pendingImportTarget by remember { mutableStateOf(ImportTarget.SINGLE_FRESH) }
     var pendingReplaceDocId by remember { mutableStateOf<String?>(null) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
+    var showCalibPrinterPicker by remember { mutableStateOf(false) }
+    val directPrintState by viewModel.directPrint.uiState.collectAsStateWithLifecycle()
 
     // Show snackbars from Passport ViewModel
     LaunchedEffect(uiState.snackbarMessage) {
@@ -530,6 +534,25 @@ fun SmartIdPrintApp(
                 }
             }
 
+            if (showCalibPrinterPicker) {
+                PrinterPickerDialog(
+                    controller = viewModel.directPrint,
+                    directState = directPrintState,
+                    onDismiss = { showCalibPrinterPicker = false },
+                    onPrinterChosen = { viewModel.printCalibrationSheet() }
+                )
+            }
+
+            if (showCalibrationDialog) {
+                DirectPrintProgressDialog(
+                    jobState = directPrintState.jobState,
+                    onCancel = { viewModel.directPrint.cancelActiveJob() },
+                    onDismiss = { viewModel.directPrint.dismissJobState() },
+                    onRetry = { viewModel.printCalibrationSheet() },
+                    onChangePrinter = { showCalibPrinterPicker = true }
+                )
+            }
+
             // Calibration Dialog
             if (showCalibrationDialog) {
                 CalibrationDialog(
@@ -537,9 +560,8 @@ fun SmartIdPrintApp(
                     paperWidthMm = uiState.config.effectivePaperWidthMm,
                     paperHeightMm = uiState.config.effectivePaperHeightMm,
                     onPrintTestSheet = {
-                        // A toast as well: the snackbar sits behind this dialog.
-                        viewModel.printCalibrationSheet(context.findActivity())?.let { error ->
-                            Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                        if (!viewModel.printCalibrationSheet()) {
+                            showCalibPrinterPicker = true
                         }
                     },
                     onSaveCalibration = { viewModel.saveCalibration(it) },

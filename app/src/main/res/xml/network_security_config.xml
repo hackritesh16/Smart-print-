@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Required on Android 9–16 so Smart Print can connect directly to local LAN/Wi-Fi Direct
+         IPP printers (e.g. Brother DCP-T730DW at http://192.168.x.x:631/ipp/print). -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
