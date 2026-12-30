@@ -67,6 +67,10 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Wallpaper
@@ -76,6 +80,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -113,6 +119,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -122,7 +129,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.imaging.OfflineAiBackgroundRemover
 import com.example.core.imaging.PhotoEditProcessor
+import com.example.core.imaging.SegmentationMask
 import com.example.core.model.PhotoEditParams
 import com.example.core.units.UnitConverter
 import com.example.ui.components.AuroraGlassBackground
@@ -166,12 +175,13 @@ private enum class EditorTool(
 }
 
 private val STUDIO_BG_SWATCHES = listOf(
-    "Pure White" to 0xFFFFFFFFL,
+    "White" to 0xFFFFFFFFL,
+    "Blue" to 0xFF2563EBL,
+    "Passport" to 0xFFDCEEFBL,
+    "Red" to 0xFFDC2626L,
+    "Green" to 0xFF16A34AL,
     "Off-White" to 0xFFF4F6F9L,
-    "Passport Blue" to 0xFFDCEEFBL,
-    "Sky Blue" to 0xFF60A5FAL,
-    "Studio Grey" to 0xFFE2E8F0L,
-    "Visa Red" to 0xFFDC2626L
+    "Grey" to 0xFFE2E8F0L
 )
 
 private val EditorPanelSurfaceBrush = Brush.verticalGradient(
@@ -212,9 +222,46 @@ fun PhotoEditorScreen(
     val aspectRatio = PhotoEditProcessor.computeAspectRatio(targetW, targetH)
     val dimLabel = UnitConverter.formatDimensions(targetW, targetH, uiState.config.displayUnit)
 
-    // Local draft state keeps gestures & sliders at 60/120fps without recomputing global app state.
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        OfflineAiBackgroundRemover.ensureInitialized(context)
+    }
+
+    // Local draft state + Undo/Redo history stack (60/120fps, zero global recomposition).
     val initialParams = remember(customer.id) { customer.editParams }
     var draftParams by remember(customer.id) { mutableStateOf(customer.editParams) }
+    var undoStack by remember(customer.id) { mutableStateOf<List<PhotoEditParams>>(emptyList()) }
+    var redoStack by remember(customer.id) { mutableStateOf<List<PhotoEditParams>>(emptyList()) }
+    val pushUndoSnapshot: (PhotoEditParams) -> Unit = { prev ->
+        if (undoStack.lastOrNull() != prev) {
+            undoStack = (undoStack + prev).takeLast(30)
+            redoStack = emptyList()
+        }
+    }
+    val applyDiscreteEdit: (PhotoEditParams) -> Unit = { next ->
+        if (next != draftParams) {
+            pushUndoSnapshot(draftParams)
+            draftParams = next
+        }
+    }
+    val performUndo: () -> Unit = {
+        if (undoStack.isNotEmpty()) {
+            val prev = undoStack.last()
+            undoStack = undoStack.dropLast(1)
+            redoStack = (redoStack + draftParams).takeLast(30)
+            draftParams = prev
+            feedbackBanner = "Undid last edit"
+        }
+    }
+    val performRedo: () -> Unit = {
+        if (redoStack.isNotEmpty()) {
+            val next = redoStack.last()
+            redoStack = redoStack.dropLast(1)
+            undoStack = (undoStack + draftParams).takeLast(30)
+            draftParams = next
+            feedbackBanner = "Redid edit"
+        }
+    }
     val hasUnsavedChanges = draftParams != initialParams
 
     var activeTool by remember { mutableStateOf(EditorTool.CROP) }
@@ -223,6 +270,10 @@ fun PhotoEditorScreen(
     var isInteracting by remember { mutableStateOf(false) }
     var isDetectingFace by remember { mutableStateOf(false) }
     var isProcessingBg by remember { mutableStateOf(false) }
+    var isAiRunning by remember { mutableStateOf(false) }
+    var aiStatusText by remember(customer.imagePath) { mutableStateOf("AI Offline • Ready") }
+    var aiMask by remember(customer.imagePath) { mutableStateOf<SegmentationMask?>(OfflineAiBackgroundRemover.getCachedMask(customer.imagePath)) }
+    var showCustomColorDialog by remember { mutableStateOf(false) }
     var isApplyingDone by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var feedbackBanner by remember { mutableStateOf<String?>(null) }
@@ -230,7 +281,8 @@ fun PhotoEditorScreen(
     // Two-tier preview bitmaps:
     // 1) sourceBitmap (~960px max) for crisp, low-RAM live GPU preview.
     // 2) bgBaseBitmap (~640px max) lazily scaled only if background replacement is enabled.
-    // 3) bgPreviewBitmap updated ONLY when background settings change (never on pan/zoom/light/color!).
+    // 3) bgPreviewBitmap updated ONLY when background settings change (cached AI mask means
+    //    color & edge adjustments recomposite in ~5-12ms without re-running inference!).
     var sourceBitmap by remember(customer.imagePath) { mutableStateOf<Bitmap?>(null) }
     var bgBaseBitmap by remember(customer.imagePath) { mutableStateOf<Bitmap?>(null) }
     var bgPreviewBitmap by remember(customer.imagePath) { mutableStateOf<Bitmap?>(null) }
@@ -256,17 +308,22 @@ fun PhotoEditorScreen(
         bgPreviewBitmap = null
     }
 
-    // Recompute edge-safe background replacement ONLY when background parameters change.
+    // Recompute offline AI background cutout (or classic flood-fill) when background settings change.
+    // The MediaPipe segmentation mask is cached per photo so color/edge tweaks are instant!
     LaunchedEffect(
         sourceBitmap,
         draftParams.backgroundEditEnabled,
+        draftParams.useAiBackgroundRemoval,
         draftParams.backgroundColorArgb,
+        draftParams.aiCutoutSensitivity,
+        draftParams.backgroundEdgeFeather,
         draftParams.backgroundTolerance
     ) {
         val src = sourceBitmap ?: return@LaunchedEffect
         if (!draftParams.backgroundEditEnabled) {
             bgPreviewBitmap = null
             isProcessingBg = false
+            isAiRunning = false
             hadBgEnabled = false
             return@LaunchedEffect
         }
@@ -275,21 +332,62 @@ fun PhotoEditorScreen(
         hadBgEnabled = true
         isProcessingBg = true
         if (wasAlreadyEnabled) {
-            // Smooth debounce while dragging tolerance slider
-            delay(75)
+            delay(50)
         }
-        val replaced = withContext(Dispatchers.Default) {
-            ensureActive()
-            val base = bgBaseBitmap ?: PhotoEditProcessor.downscaleForPreview(
+
+        val base = bgBaseBitmap ?: withContext(Dispatchers.Default) {
+            PhotoEditProcessor.downscaleForPreview(
                 src,
                 PhotoEditProcessor.EDITOR_BG_PREVIEW_MAX_PX
-            ).also { scaled -> bgBaseBitmap = scaled }
-            ensureActive()
-            PhotoEditProcessor.renderBackgroundReplacedBitmap(
-                source = base,
-                targetColor = draftParams.backgroundColorArgb.toInt(),
-                tolerance = draftParams.backgroundTolerance
             )
+        }.also { scaled -> bgBaseBitmap = scaled }
+
+        val replaced = if (draftParams.useAiBackgroundRemoval) {
+            var activeMask = aiMask
+            if (activeMask == null) {
+                isAiRunning = true
+                aiStatusText = "AI segmenting offline…"
+                val segResult = OfflineAiBackgroundRemover.segmentPhoto(context, customer.imagePath, src)
+                isAiRunning = false
+                activeMask = segResult.getOrNull()
+                if (activeMask != null) {
+                    aiMask = activeMask
+                    aiStatusText = "AI Cutout • Offline Ready"
+                } else {
+                    aiStatusText = "Classic fallback active"
+                }
+            } else {
+                aiStatusText = "AI Cutout • Cached"
+            }
+
+            withContext(Dispatchers.Default) {
+                ensureActive()
+                if (activeMask != null) {
+                    OfflineAiBackgroundRemover.applyAiBackgroundReplacement(
+                        source = base,
+                        mask = activeMask,
+                        targetColorArgb = draftParams.backgroundColorArgb.toInt(),
+                        cutoutThreshold = draftParams.aiCutoutSensitivity,
+                        edgeFeather = draftParams.backgroundEdgeFeather
+                    )
+                } else {
+                    PhotoEditProcessor.renderBackgroundReplacedBitmap(
+                        source = base,
+                        targetColor = draftParams.backgroundColorArgb.toInt(),
+                        tolerance = draftParams.backgroundTolerance
+                    )
+                }
+            }
+        } else {
+            aiStatusText = "Classic Flood-Fill"
+            withContext(Dispatchers.Default) {
+                ensureActive()
+                PhotoEditProcessor.renderBackgroundReplacedBitmap(
+                    source = base,
+                    targetColor = draftParams.backgroundColorArgb.toInt(),
+                    tolerance = draftParams.backgroundTolerance
+                )
+            }
         }
         bgPreviewBitmap = replaced
         isProcessingBg = false
@@ -326,7 +424,9 @@ fun PhotoEditorScreen(
                         source = hqSource,
                         outputWidthPx = hqW,
                         outputHeightPx = hqH,
-                        params = finalParams
+                        params = finalParams,
+                        imagePath = customer.imagePath,
+                        precomputedAiMask = aiMask
                     )
                     true
                 } finally {
@@ -359,12 +459,14 @@ fun PhotoEditorScreen(
                 targetAspect = aspectRatio
             )
             if (suggestion.detected) {
-                draftParams = draftParams.copy(
-                    zoom = suggestion.suggestedZoom.coerceIn(PhotoEditProcessor.MIN_ZOOM, PhotoEditProcessor.MAX_ZOOM),
-                    panX = suggestion.suggestedPanX.coerceIn(PhotoEditProcessor.MIN_PAN, PhotoEditProcessor.MAX_PAN),
-                    panY = suggestion.suggestedPanY.coerceIn(PhotoEditProcessor.MIN_PAN, PhotoEditProcessor.MAX_PAN),
-                    autoFaceCenteringEnabled = true,
-                    faceDetected = true
+                applyDiscreteEdit(
+                    draftParams.copy(
+                        zoom = suggestion.suggestedZoom.coerceIn(PhotoEditProcessor.MIN_ZOOM, PhotoEditProcessor.MAX_ZOOM),
+                        panX = suggestion.suggestedPanX.coerceIn(PhotoEditProcessor.MIN_PAN, PhotoEditProcessor.MAX_PAN),
+                        panY = suggestion.suggestedPanY.coerceIn(PhotoEditProcessor.MIN_PAN, PhotoEditProcessor.MAX_PAN),
+                        autoFaceCenteringEnabled = true,
+                        faceDetected = true
+                    )
                 )
             }
             feedbackBanner = suggestion.message
@@ -438,6 +540,36 @@ fun PhotoEditorScreen(
                         )
                     }
 
+                    // Compact Undo / Redo buttons
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val canUndo = undoStack.isNotEmpty() && !isApplyingDone
+                        val canRedo = redoStack.isNotEmpty() && !isApplyingDone
+                        IconButton(
+                            onClick = performUndo,
+                            enabled = canUndo,
+                            modifier = Modifier.size(34.dp).testTag("editor_undo_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Undo,
+                                contentDescription = "Undo",
+                                tint = if (canUndo) DarkOnSurface else DarkOnSurface.copy(alpha = 0.30f),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = performRedo,
+                            enabled = canRedo,
+                            modifier = Modifier.size(34.dp).testTag("editor_redo_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Redo,
+                                contentDescription = "Redo",
+                                tint = if (canRedo) DarkOnSurface else DarkOnSurface.copy(alpha = 0.30f),
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
                     val resetEnabled = draftParams.isModified && !isApplyingDone
                     val resetAlpha by animateFloatAsState(
                         targetValue = if (resetEnabled) 1f else 0.45f,
@@ -446,8 +578,10 @@ fun PhotoEditorScreen(
                     Surface(
                         onClick = {
                             if (resetEnabled) {
-                                draftParams = PhotoEditParams(
-                                    autoFaceCenteringEnabled = draftParams.autoFaceCenteringEnabled
+                                applyDiscreteEdit(
+                                    PhotoEditParams(
+                                        autoFaceCenteringEnabled = draftParams.autoFaceCenteringEnabled
+                                    )
                                 )
                                 showBeforeOriginal = false
                                 feedbackBanner = "Photo edits reset to original."
@@ -951,7 +1085,11 @@ fun PhotoEditorScreen(
                                 EditorTool.BACKGROUND -> BackgroundControlPanel(
                                     params = draftParams,
                                     isProcessing = isProcessingBg,
-                                    onChange = { draftParams = it }
+                                    isAiRunning = isAiRunning,
+                                    aiStatusText = aiStatusText,
+                                    onDiscreteChange = applyDiscreteEdit,
+                                    onSliderChange = { draftParams = it },
+                                    onOpenCustomColor = { showCustomColorDialog = true }
                                 )
                             }
                         }
@@ -999,6 +1137,22 @@ fun PhotoEditorScreen(
                 }
             }
         }
+    }
+
+    if (showCustomColorDialog) {
+        CustomBackgroundColorDialog(
+            initialColorArgb = draftParams.backgroundColorArgb,
+            onDismiss = { showCustomColorDialog = false },
+            onApply = { chosenArgb ->
+                applyDiscreteEdit(
+                    draftParams.copy(
+                        backgroundEditEnabled = true,
+                        backgroundColorArgb = chosenArgb
+                    )
+                )
+                showCustomColorDialog = false
+            }
+        )
     }
 
     if (showDiscardDialog) {
@@ -1581,8 +1735,14 @@ private fun ContrastControlPanel(
 private fun BackgroundControlPanel(
     params: PhotoEditParams,
     isProcessing: Boolean,
-    onChange: (PhotoEditParams) -> Unit
+    isAiRunning: Boolean,
+    aiStatusText: String,
+    onDiscreteChange: (PhotoEditParams) -> Unit,
+    onSliderChange: (PhotoEditParams) -> Unit,
+    onOpenCustomColor: () -> Unit
 ) {
+    val isCustomColorSelected = STUDIO_BG_SWATCHES.none { it.second == params.backgroundColorArgb }
+
     Column(
         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1594,16 +1754,30 @@ private fun BackgroundControlPanel(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = "Studio Background",
-                    fontFamily = DisplayFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.5.sp,
-                    color = DarkOnSurface
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = NeonCyan,
+                    modifier = Modifier.size(16.dp)
                 )
-                if (isProcessing) {
+                Column {
+                    Text(
+                        text = "AI Background Removal",
+                        fontFamily = DisplayFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.5.sp,
+                        color = DarkOnSurface
+                    )
+                    Text(
+                        text = if (params.backgroundEditEnabled) aiStatusText else "100% Offline • MediaPipe AI",
+                        fontFamily = MonoFontFamily,
+                        fontSize = 9.5.sp,
+                        color = if (isAiRunning) NeonCyan else DarkOnSurfaceVariant.copy(alpha = 0.78f)
+                    )
+                }
+                if (isProcessing || isAiRunning) {
                     CircularProgressIndicator(
                         color = NeonCyan,
                         strokeWidth = 2.dp,
@@ -1614,7 +1788,7 @@ private fun BackgroundControlPanel(
             Switch(
                 checked = params.backgroundEditEnabled,
                 onCheckedChange = { enabled ->
-                    onChange(params.copy(backgroundEditEnabled = enabled))
+                    onDiscreteChange(params.copy(backgroundEditEnabled = enabled))
                 },
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
@@ -1622,12 +1796,33 @@ private fun BackgroundControlPanel(
                     uncheckedThumbColor = DarkOnSurfaceVariant,
                     uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
                     uncheckedBorderColor = Color.White.copy(alpha = 0.28f)
-                )
+                ),
+                modifier = Modifier.testTag("editor_ai_bg_switch")
             )
         }
 
         AnimatedVisibility(visible = params.backgroundEditEnabled) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                // Mode Toggle: AI Cutout (Offline) vs Classic Flood-Fill
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PresetMiniChip(
+                        label = "AI Cutout (Offline)",
+                        selected = params.useAiBackgroundRemoval,
+                        onClick = { onDiscreteChange(params.copy(useAiBackgroundRemoval = true)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    PresetMiniChip(
+                        label = "Classic Flood-Fill",
+                        selected = !params.useAiBackgroundRemoval,
+                        onClick = { onDiscreteChange(params.copy(useAiBackgroundRemoval = false)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // Studio Color Swatches: White, Blue, Passport, Red, Green, Off-White, Grey + Custom
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1642,7 +1837,7 @@ private fun BackgroundControlPanel(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                             modifier = Modifier.clickable {
-                                onChange(params.copy(backgroundColorArgb = argb))
+                                onDiscreteChange(params.copy(backgroundColorArgb = argb))
                             }
                         ) {
                             Box(
@@ -1667,7 +1862,7 @@ private fun BackgroundControlPanel(
                                 }
                             }
                             Text(
-                                text = name.substringBefore(" "),
+                                text = name,
                                 fontFamily = BodyFontFamily,
                                 fontSize = 9.5.sp,
                                 color = if (selected) NeonCyan else DarkOnSurfaceVariant.copy(alpha = 0.8f),
@@ -1675,30 +1870,208 @@ private fun BackgroundControlPanel(
                             )
                         }
                     }
+
+                    // Custom Color Picker Swatch
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clickable(onClick = onOpenCustomColor)
+                            .testTag("editor_bg_custom_color_button")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isCustomColorSelected) {
+                                        Brush.linearGradient(
+                                            listOf(Color(params.backgroundColorArgb), Color(params.backgroundColorArgb))
+                                        )
+                                    } else {
+                                        Brush.sweepGradient(
+                                            listOf(
+                                                Color(0xFFEF4444),
+                                                Color(0xFFF59E0B),
+                                                Color(0xFF10B981),
+                                                Color(0xFF38BDF8),
+                                                Color(0xFF8B5CF6),
+                                                Color(0xFFEF4444)
+                                            )
+                                        )
+                                    }
+                                )
+                                .border(
+                                    width = if (isCustomColorSelected) 2.5.dp else 1.dp,
+                                    color = if (isCustomColorSelected) NeonCyan else Color.White.copy(alpha = 0.55f),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Colorize,
+                                contentDescription = "Custom background color",
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        Text(
+                            text = "Custom",
+                            fontFamily = BodyFontFamily,
+                            fontSize = 9.5.sp,
+                            color = if (isCustomColorSelected) NeonCyan else DarkOnSurfaceVariant.copy(alpha = 0.85f),
+                            maxLines = 1
+                        )
+                    }
                 }
 
-                StudioSlider(
-                    label = "Edge Tolerance",
-                    valueLabel = "${(params.backgroundTolerance * 100).roundToInt()}%",
-                    value = params.backgroundTolerance,
-                    range = PhotoEditProcessor.MIN_BG_TOLERANCE..PhotoEditProcessor.MAX_BG_TOLERANCE,
-                    neutralValue = PhotoEditProcessor.DEFAULT_BG_TOLERANCE,
-                    showReset = abs(params.backgroundTolerance - PhotoEditProcessor.DEFAULT_BG_TOLERANCE) > 0.01f,
-                    onReset = { onChange(params.copy(backgroundTolerance = PhotoEditProcessor.DEFAULT_BG_TOLERANCE)) },
-                    onChange = { tol -> onChange(params.copy(backgroundTolerance = tol)) }
-                )
+                if (params.useAiBackgroundRemoval) {
+                    StudioSlider(
+                        label = "Edge Smooth",
+                        valueLabel = "${(params.backgroundEdgeFeather * 100).roundToInt()}%",
+                        value = params.backgroundEdgeFeather,
+                        range = 0f..1f,
+                        neutralValue = PhotoEditProcessor.DEFAULT_EDGE_FEATHER,
+                        showReset = abs(params.backgroundEdgeFeather - PhotoEditProcessor.DEFAULT_EDGE_FEATHER) > 0.02f,
+                        onReset = { onDiscreteChange(params.copy(backgroundEdgeFeather = PhotoEditProcessor.DEFAULT_EDGE_FEATHER)) },
+                        onChange = { f -> onSliderChange(params.copy(backgroundEdgeFeather = f)) }
+                    )
+                    StudioSlider(
+                        label = "Cutout Edge",
+                        valueLabel = "${(params.aiCutoutSensitivity * 100).roundToInt()}%",
+                        value = params.aiCutoutSensitivity,
+                        range = PhotoEditProcessor.MIN_AI_THRESHOLD..PhotoEditProcessor.MAX_AI_THRESHOLD,
+                        neutralValue = PhotoEditProcessor.DEFAULT_AI_THRESHOLD,
+                        showReset = abs(params.aiCutoutSensitivity - PhotoEditProcessor.DEFAULT_AI_THRESHOLD) > 0.02f,
+                        onReset = { onDiscreteChange(params.copy(aiCutoutSensitivity = PhotoEditProcessor.DEFAULT_AI_THRESHOLD)) },
+                        onChange = { t -> onSliderChange(params.copy(aiCutoutSensitivity = t)) }
+                    )
+                } else {
+                    StudioSlider(
+                        label = "Edge Tolerance",
+                        valueLabel = "${(params.backgroundTolerance * 100).roundToInt()}%",
+                        value = params.backgroundTolerance,
+                        range = PhotoEditProcessor.MIN_BG_TOLERANCE..PhotoEditProcessor.MAX_BG_TOLERANCE,
+                        neutralValue = PhotoEditProcessor.DEFAULT_BG_TOLERANCE,
+                        showReset = abs(params.backgroundTolerance - PhotoEditProcessor.DEFAULT_BG_TOLERANCE) > 0.01f,
+                        onReset = { onDiscreteChange(params.copy(backgroundTolerance = PhotoEditProcessor.DEFAULT_BG_TOLERANCE)) },
+                        onChange = { tol -> onSliderChange(params.copy(backgroundTolerance = tol)) }
+                    )
+                }
             }
         }
 
         if (!params.backgroundEditEnabled) {
             Text(
-                text = "Replace uniform backdrops with pure white, passport blue, grey, or visa red.",
+                text = "Remove backgrounds offline with AI while preserving face, hair, and clothes. Replace with White, Blue, Red, Green, or any Custom color.",
                 fontFamily = BodyFontFamily,
                 fontSize = 11.5.sp,
                 color = DarkOnSurfaceVariant.copy(alpha = 0.82f)
             )
         }
     }
+}
+
+@Composable
+private fun CustomBackgroundColorDialog(
+    initialColorArgb: Long,
+    onDismiss: () -> Unit,
+    onApply: (Long) -> Unit
+) {
+    val initColorInt = initialColorArgb.toInt()
+    val initHsv = remember(initialColorArgb) {
+        FloatArray(3).also { android.graphics.Color.colorToHSV(initColorInt, it) }
+    }
+    var hue by remember { mutableStateOf(initHsv[0]) }
+    var sat by remember { mutableStateOf(initHsv[1]) }
+    var bri by remember { mutableStateOf(initHsv[2]) }
+    val currentColorInt = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, bri))
+    val currentHex = String.format(Locale.US, "#%06X", 0xFFFFFF and currentColorInt)
+    var hexInput by remember(currentHex) { mutableStateOf(currentHex) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF0E183B),
+        titleContentColor = DarkOnSurface,
+        textContentColor = DarkOnSurfaceVariant,
+        title = {
+            Text(
+                text = "Custom Background Color",
+                fontFamily = DisplayFontFamily,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(currentColorInt))
+                            .border(1.5.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    )
+                    OutlinedTextField(
+                        value = hexInput,
+                        onValueChange = { text ->
+                            hexInput = text.take(7)
+                            val clean = text.trim()
+                            if (clean.matches(Regex("^#[0-9A-Fa-f]{6}$"))) {
+                                val parsed = android.graphics.Color.parseColor(clean)
+                                val hsv = FloatArray(3)
+                                android.graphics.Color.colorToHSV(parsed, hsv)
+                                hue = hsv[0]; sat = hsv[1]; bri = hsv[2]
+                            }
+                        },
+                        label = { Text("Hex Color") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = DarkOnSurface,
+                            unfocusedTextColor = DarkOnSurface,
+                            focusedBorderColor = NeonCyan,
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.25f)
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                StudioSlider(
+                    label = "Hue",
+                    valueLabel = "${hue.roundToInt()}°",
+                    value = hue,
+                    range = 0f..360f,
+                    onChange = { hue = it }
+                )
+                StudioSlider(
+                    label = "Saturation",
+                    valueLabel = "${(sat * 100).roundToInt()}%",
+                    value = sat,
+                    range = 0f..1f,
+                    onChange = { sat = it }
+                )
+                StudioSlider(
+                    label = "Brightness",
+                    valueLabel = "${(bri * 100).roundToInt()}%",
+                    value = bri,
+                    range = 0f..1f,
+                    onChange = { bri = it }
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = DarkOnSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onApply(currentColorInt.toLong() and 0xFFFFFFFFL) }) {
+                Text("Apply", color = NeonCyan, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
 }
 
 @Composable

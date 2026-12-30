@@ -197,7 +197,10 @@ data class PhotoEditParams(
     val warmth: Float = 0.0f, // [-0.3f, 0.3f]
     val backgroundEditEnabled: Boolean = false,
     val backgroundColorArgb: Long = 0xFFFFFFFFL,
-    val backgroundTolerance: Float = 0.18f, // Subtle edge-safe studio background replacement
+    val backgroundTolerance: Float = 0.18f, // Classic flood-fill tolerance
+    val useAiBackgroundRemoval: Boolean = true, // Offline MediaPipe AI portrait segmentation
+    val aiCutoutSensitivity: Float = 0.50f, // AI mask threshold [0.20f..0.80f]
+    val backgroundEdgeFeather: Float = 0.45f, // Smooth edge refinement [0f..1f]
     val autoFaceCenteringEnabled: Boolean = true,
     val faceDetected: Boolean = false
 ) {

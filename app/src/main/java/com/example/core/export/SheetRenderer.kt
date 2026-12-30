@@ -420,7 +420,8 @@ object SheetRenderer {
                 source = source,
                 outputWidthPx = targetW,
                 outputHeightPx = targetH,
-                params = customer.editParams
+                params = customer.editParams,
+                imagePath = customer.imagePath
             )
         } finally {
             if (!source.isRecycled) source.recycle()

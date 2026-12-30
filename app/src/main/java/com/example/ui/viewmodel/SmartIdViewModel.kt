@@ -13,6 +13,7 @@ import com.example.core.export.SheetPrintManager
 import com.example.core.print.DirectPrintController
 import com.example.core.print.DirectPrintJobSettings
 import com.example.core.imaging.ImageImportManager
+import com.example.core.imaging.OfflineAiBackgroundRemover
 import com.example.core.imaging.PhotoEditProcessor
 import com.example.core.layout.PrintLayoutEngine
 import com.example.core.layout.SheetLayoutResult
@@ -90,6 +91,7 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
     val imageImportManager = ImageImportManager(application)
     val exportManager = SheetExportManager(application)
     val printManager = SheetPrintManager(application)
+
     val directPrint: DirectPrintController = printManager.directPrint
 
     private val _uiState = MutableStateFlow(SmartIdUiState())
@@ -98,6 +100,7 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
     private var pendingCameraFile: File? = null
 
     init {
+        OfflineAiBackgroundRemover.ensureInitialized(application)
         viewModelScope.launch {
             repository.ensureDefaultsSeeded()
         }

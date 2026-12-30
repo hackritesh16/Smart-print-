@@ -499,4 +499,59 @@ class FeatureUpgradeMathUnitTest {
         assertEquals(0.4f, com.example.core.imaging.PhotoEditProcessor.computeAspectRatio(10.0, 100.0), 0.0001f)
         assertEquals(2.5f, com.example.core.imaging.PhotoEditProcessor.computeAspectRatio(100.0, 10.0), 0.0001f)
     }
+
+    @Test
+    fun aiBackgroundRefinerPreservesPersonAndSmoothsEdges() {
+        // Confidence curve: deep bg -> 0, deep fg -> 1, boundary smoothly between 0 and 1
+        assertEquals(0f, com.example.core.imaging.AiBackgroundRefiner.refineConfidence(0.05f, 0.5f, 0.12f), 0.0001f)
+        assertEquals(1f, com.example.core.imaging.AiBackgroundRefiner.refineConfidence(0.95f, 0.5f, 0.12f), 0.0001f)
+        val mid = com.example.core.imaging.AiBackgroundRefiner.refineConfidence(0.50f, 0.5f, 0.12f)
+        assertEquals(0.5f, mid, 0.001f)
+
+        // Bilinear sampling interpolates smoothly
+        val small = com.example.core.imaging.SegmentationMask(
+            width = 2,
+            height = 2,
+            foregroundConfidence = floatArrayOf(0f, 1f, 0f, 1f)
+        )
+        assertEquals(0.5f, com.example.core.imaging.AiBackgroundRefiner.sampleMaskBilinear(small, 0.5f, 0.5f), 0.001f)
+
+        // Separable smoothing dampens isolated spike
+        val noisy = FloatArray(25) { 0f }
+        noisy[12] = 1f
+        val smoothed = com.example.core.imaging.AiBackgroundRefiner.smoothMaskSeparable(
+            com.example.core.imaging.SegmentationMask(5, 5, noisy),
+            radius = 1
+        )
+        assertTrue(smoothed.foregroundConfidence[12] < 0.5f)
+        assertTrue(smoothed.foregroundConfidence[11] > 0f)
+
+        // Composite replaces bg with custom blue while preserving opaque person pixels bit-for-bit
+        val w = 10
+        val h = 10
+        val skinPixel = (0xFF shl 24) or (210 shl 16) or (165 shl 8) or 130
+        val wallPixel = (0xFF shl 24) or (220 shl 16) or (220 shl 8) or 220
+        val studioBlue = (0xFF shl 24) or (0x25 shl 16) or (0x63 shl 8) or 0xEB
+        val srcPixels = IntArray(w * h) { wallPixel }
+        val maskData = FloatArray(w * h) { 0f }
+        for (y in 3..7) {
+            for (x in 3..7) {
+                srcPixels[y * w + x] = skinPixel
+                maskData[y * w + x] = 1f
+            }
+        }
+        val composited = com.example.core.imaging.AiBackgroundRefiner.compositeWithRefinedMask(
+            pixels = srcPixels,
+            width = w,
+            height = h,
+            rawMask = com.example.core.imaging.SegmentationMask(w, h, maskData),
+            targetColorArgb = studioBlue,
+            cutoutThreshold = 0.5f,
+            edgeFeather = 0.3f
+        )
+        // Outer corner = exact replacement studio blue
+        assertEquals(studioBlue, composited[0])
+        // Center face pixel = bit-for-bit untouched original skin pixel
+        assertEquals(skinPixel, composited[5 * w + 5])
+    }
 }

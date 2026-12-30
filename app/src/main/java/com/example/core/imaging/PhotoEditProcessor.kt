@@ -47,6 +47,10 @@ object PhotoEditProcessor {
     const val MIN_BG_TOLERANCE = 0.06f
     const val MAX_BG_TOLERANCE = 0.40f
     const val DEFAULT_BG_TOLERANCE = 0.18f
+    const val MIN_AI_THRESHOLD = 0.20f
+    const val MAX_AI_THRESHOLD = 0.80f
+    const val DEFAULT_AI_THRESHOLD = 0.50f
+    const val DEFAULT_EDGE_FEATHER = 0.45f
 
     const val EDITOR_PREVIEW_SOURCE_MAX_PX = 960
     const val EDITOR_BG_PREVIEW_MAX_PX = 640
@@ -308,17 +312,32 @@ object PhotoEditProcessor {
         outputWidthPx: Int,
         outputHeightPx: Int,
         params: PhotoEditParams,
-        ignoreEditsForBeforeView: Boolean = false
+        ignoreEditsForBeforeView: Boolean = false,
+        imagePath: String? = null,
+        precomputedAiMask: SegmentationMask? = null
     ): Bitmap {
         val outW = outputWidthPx.coerceAtLeast(16)
         val outH = outputHeightPx.coerceAtLeast(16)
 
         val workingSource = if (!ignoreEditsForBeforeView && params.backgroundEditEnabled) {
-            applyEdgeSafeBackgroundReplacement(
-                source = source,
-                targetColor = params.backgroundColorArgb.toInt(),
-                tolerance = params.backgroundTolerance
-            )
+            val aiMask = if (params.useAiBackgroundRemoval) {
+                precomputedAiMask ?: imagePath?.let { OfflineAiBackgroundRemover.getOrComputeMaskBlocking(it, source) }
+            } else null
+            if (aiMask != null) {
+                OfflineAiBackgroundRemover.applyAiBackgroundReplacement(
+                    source = source,
+                    mask = aiMask,
+                    targetColorArgb = params.backgroundColorArgb.toInt(),
+                    cutoutThreshold = params.aiCutoutSensitivity,
+                    edgeFeather = params.backgroundEdgeFeather
+                )
+            } else {
+                applyEdgeSafeBackgroundReplacement(
+                    source = source,
+                    targetColor = params.backgroundColorArgb.toInt(),
+                    tolerance = params.backgroundTolerance
+                )
+            }
         } else {
             source
         }
