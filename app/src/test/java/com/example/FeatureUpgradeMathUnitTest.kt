@@ -441,4 +441,62 @@ class FeatureUpgradeMathUnitTest {
             assertTrue("Corner $c y=$cy out of bounds", cy in 7.99..289.01)
         }
     }
+
+    @Test
+    fun photoEditSizingAndCoverScalePreserveAspectRatios() {
+        // Passport 35 × 45 mm
+        val passportAspect = com.example.core.imaging.PhotoEditProcessor.computeAspectRatio(35.0, 45.0)
+        assertEquals(35.0 / 45.0, passportAspect.toDouble(), 0.001)
+
+        val (prevW, prevH) = com.example.core.imaging.PhotoEditProcessor.computePreviewOutputSize(640, passportAspect)
+        assertEquals(640, prevH)
+        assertEquals(passportAspect, prevW.toFloat() / prevH.toFloat(), 0.01f)
+
+        val (hqW, hqH) = com.example.core.imaging.PhotoEditProcessor.computeHighQualityRenderSize(35.0, 45.0, dpi = 300.0)
+        assertEquals(413, hqW)
+        assertEquals(531, hqH)
+
+        // Large poster capped safely while preserving aspect ratio
+        val (capW, capH) = com.example.core.imaging.PhotoEditProcessor.computeHighQualityRenderSize(
+            targetWidthMm = 210.0,
+            targetHeightMm = 297.0,
+            dpi = 300.0,
+            maxDimensionPx = 2048
+        )
+        assertEquals(2048, capH)
+        assertEquals(210.0 / 297.0, capW.toDouble() / capH.toDouble(), 0.01)
+
+        // Landscape 45 × 35 mm and Square 1:1
+        val landAspect = com.example.core.imaging.PhotoEditProcessor.computeAspectRatio(45.0, 35.0)
+        val (landW, landH) = com.example.core.imaging.PhotoEditProcessor.computePreviewOutputSize(640, landAspect)
+        assertEquals(640, landW)
+        assertEquals(landAspect, landW.toFloat() / landH.toFloat(), 0.01f)
+
+        val (sqW, sqH) = com.example.core.imaging.PhotoEditProcessor.computePreviewOutputSize(640, 1.0f)
+        assertEquals(640, sqW)
+        assertEquals(640, sqH)
+
+        // Cover scale with and without 90° quarter turn ensures zero blank gaps
+        val coverNormal = com.example.core.imaging.PhotoEditProcessor.computeCoverScale(
+            srcWidth = 1000f,
+            srcHeight = 2000f,
+            outputWidth = 350f,
+            outputHeight = 450f,
+            quarterTurns = 0
+        )
+        assertTrue(1000f * coverNormal >= 349.9f && 2000f * coverNormal >= 449.9f)
+
+        val coverRotated = com.example.core.imaging.PhotoEditProcessor.computeCoverScale(
+            srcWidth = 1000f,
+            srcHeight = 2000f,
+            outputWidth = 350f,
+            outputHeight = 450f,
+            quarterTurns = 1
+        )
+        assertTrue(2000f * coverRotated >= 349.9f && 1000f * coverRotated >= 449.9f)
+
+        // Extreme aspect ratios clamp safely
+        assertEquals(0.4f, com.example.core.imaging.PhotoEditProcessor.computeAspectRatio(10.0, 100.0), 0.0001f)
+        assertEquals(2.5f, com.example.core.imaging.PhotoEditProcessor.computeAspectRatio(100.0, 10.0), 0.0001f)
+    }
 }

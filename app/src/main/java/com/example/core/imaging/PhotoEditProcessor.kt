@@ -14,10 +14,8 @@ import com.example.core.model.PhotoEditParams
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.ArrayDeque
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -31,10 +29,129 @@ data class FaceCenteringSuggestion(
 
 object PhotoEditProcessor {
 
+    const val MIN_ZOOM = 0.8f
+    const val MAX_ZOOM = 3.5f
+    const val EXPORT_MAX_ZOOM = 4.0f
+    const val MIN_PAN = -1.0f
+    const val MAX_PAN = 1.0f
+    const val MIN_STRAIGHTEN_DEG = -45f
+    const val MAX_STRAIGHTEN_DEG = 45f
+    const val MIN_BRIGHTNESS = -0.40f
+    const val MAX_BRIGHTNESS = 0.40f
+    const val MIN_CONTRAST = 0.60f
+    const val MAX_CONTRAST = 1.50f
+    const val MIN_SATURATION = 0.50f
+    const val MAX_SATURATION = 1.40f
+    const val MIN_WARMTH = -0.30f
+    const val MAX_WARMTH = 0.30f
+    const val MIN_BG_TOLERANCE = 0.06f
+    const val MAX_BG_TOLERANCE = 0.40f
+    const val DEFAULT_BG_TOLERANCE = 0.18f
+
+    const val EDITOR_PREVIEW_SOURCE_MAX_PX = 960
+    const val EDITOR_BG_PREVIEW_MAX_PX = 640
+    const val EDITOR_HQ_RENDER_MAX_PX = 2048
+
+    /**
+     * Clamps physical print dimensions into a safe editor aspect ratio.
+     */
+    fun computeAspectRatio(widthMm: Double, heightMm: Double): Float {
+        return (widthMm / heightMm.coerceAtLeast(1.0)).toFloat().coerceIn(0.4f, 2.5f)
+    }
+
+    /**
+     * Computes balanced preview pixel dimensions preserving exact aspect ratio.
+     */
+    fun computePreviewOutputSize(maxSidePx: Int, aspectRatio: Float): Pair<Int, Int> {
+        val safeMax = maxSidePx.coerceAtLeast(64)
+        val safeAspect = aspectRatio.coerceIn(0.4f, 2.5f)
+        return if (safeAspect >= 1f) {
+            safeMax to (safeMax / safeAspect).roundToInt().coerceAtLeast(16)
+        } else {
+            (safeMax * safeAspect).roundToInt().coerceAtLeast(16) to safeMax
+        }
+    }
+
+    /**
+     * Computes high-quality output pixel dimensions at target DPI, capped safely for mobile RAM.
+     */
+    fun computeHighQualityRenderSize(
+        targetWidthMm: Double,
+        targetHeightMm: Double,
+        dpi: Double = 300.0,
+        maxDimensionPx: Int = EDITOR_HQ_RENDER_MAX_PX
+    ): Pair<Int, Int> {
+        val safeDpi = dpi.coerceAtLeast(72.0)
+        val rawW = (targetWidthMm.coerceAtLeast(1.0) / 25.4 * safeDpi).roundToInt().coerceAtLeast(64)
+        val rawH = (targetHeightMm.coerceAtLeast(1.0) / 25.4 * safeDpi).roundToInt().coerceAtLeast(64)
+        val largest = max(rawW, rawH)
+        val safeCap = maxDimensionPx.coerceAtLeast(128)
+        return if (largest <= safeCap) {
+            rawW to rawH
+        } else {
+            val scale = safeCap.toDouble() / largest.toDouble()
+            (rawW * scale).roundToInt().coerceAtLeast(64) to
+                (rawH * scale).roundToInt().coerceAtLeast(64)
+        }
+    }
+
+    /**
+     * Aspect-fill cover scale accounting for 90°/270° quarter-turn orientation swaps.
+     */
+    fun computeCoverScale(
+        srcWidth: Float,
+        srcHeight: Float,
+        outputWidth: Float,
+        outputHeight: Float,
+        quarterTurns: Int
+    ): Float {
+        val sw = srcWidth.coerceAtLeast(1f)
+        val sh = srcHeight.coerceAtLeast(1f)
+        val ow = outputWidth.coerceAtLeast(1f)
+        val oh = outputHeight.coerceAtLeast(1f)
+        val swapped = (abs(quarterTurns) % 2 != 0)
+        val effSrcW = if (swapped) sh else sw
+        val effSrcH = if (swapped) sw else sh
+        return max(ow / effSrcW, oh / effSrcH)
+    }
+
+    /**
+     * Single source of truth transform matrix used by both GPU live preview and 300 DPI export.
+     * Accepts an optional caller-owned [outMatrix] to avoid per-frame allocations during gestures.
+     */
+    fun buildImageTransformMatrix(
+        srcWidth: Int,
+        srcHeight: Int,
+        outputWidth: Int,
+        outputHeight: Int,
+        params: PhotoEditParams,
+        outMatrix: Matrix = Matrix()
+    ): Matrix {
+        val sw = srcWidth.coerceAtLeast(1).toFloat()
+        val sh = srcHeight.coerceAtLeast(1).toFloat()
+        val ow = outputWidth.coerceAtLeast(1).toFloat()
+        val oh = outputHeight.coerceAtLeast(1).toFloat()
+        val normalizedTurns = ((params.quarterTurns % 4) + 4) % 4
+        val totalRotation = (normalizedTurns * 90f) + params.rotationDegrees
+        val baseScale = computeCoverScale(sw, sh, ow, oh, normalizedTurns)
+        val finalScale = baseScale * params.zoom.coerceIn(MIN_ZOOM, EXPORT_MAX_ZOOM)
+
+        outMatrix.reset()
+        outMatrix.postTranslate(-sw / 2f, -sh / 2f)
+        outMatrix.postRotate(totalRotation)
+        outMatrix.postScale(finalScale, finalScale)
+        outMatrix.postTranslate(
+            ow / 2f + params.panX.coerceIn(MIN_PAN, MAX_PAN) * ow * 0.5f,
+            oh / 2f + params.panY.coerceIn(MIN_PAN, MAX_PAN) * oh * 0.5f
+        )
+        return outMatrix
+    }
+
     /**
      * Loads a memory-safe bitmap bounded by maxDimensionPx.
      */
     fun decodeSampledBitmap(filePath: String, maxDimensionPx: Int): Bitmap? {
+        if (maxDimensionPx <= 0) return null
         val file = File(filePath)
         if (!file.exists()) return null
 
@@ -51,6 +168,20 @@ object PhotoEditProcessor {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         return BitmapFactory.decodeFile(filePath, opts)
+    }
+
+    /**
+     * Returns a downscaled copy bounded by [maxSidePx] for fast background-replacement previews.
+     * Returns [source] directly if already within bounds.
+     */
+    fun downscaleForPreview(source: Bitmap, maxSidePx: Int): Bitmap {
+        val safeMax = maxSidePx.coerceAtLeast(64)
+        val largest = max(source.width, source.height)
+        if (largest <= safeMax) return source
+        val scale = safeMax.toFloat() / largest.toFloat()
+        val targetW = (source.width * scale).roundToInt().coerceAtLeast(16)
+        val targetH = (source.height * scale).roundToInt().coerceAtLeast(16)
+        return Bitmap.createScaledBitmap(source, targetW, targetH, true)
     }
 
     /**
@@ -153,6 +284,22 @@ object PhotoEditProcessor {
     }
 
     /**
+     * Exposes edge-safe background replacement so the editor can cache a preview bitmap
+     * and avoid re-running flood-fill during zoom/pan/rotate/color adjustments.
+     */
+    fun renderBackgroundReplacedBitmap(
+        source: Bitmap,
+        targetColor: Int,
+        tolerance: Float
+    ): Bitmap {
+        return applyEdgeSafeBackgroundReplacement(
+            source = source,
+            targetColor = targetColor,
+            tolerance = tolerance
+        )
+    }
+
+    /**
      * Renders an exact aspect-ratio cropped & color-corrected bitmap at the requested pixel output size.
      * Never stretches or distorts the face.
      */
@@ -181,29 +328,13 @@ object PhotoEditProcessor {
         canvas.drawColor(Color.WHITE)
 
         val activeParams = if (ignoreEditsForBeforeView) PhotoEditParams() else params
-        val totalRotation = (activeParams.quarterTurns * 90f) + activeParams.rotationDegrees
-
-        val srcW = workingSource.width.toFloat()
-        val srcH = workingSource.height.toFloat()
-
-        // Account for 90/270 deg quarter turns in base cover scale
-        val swapped = (activeParams.quarterTurns % 2 != 0)
-        val effSrcW = if (swapped) srcH else srcW
-        val effSrcH = if (swapped) srcW else srcH
-
-        // Cover scale preserves exact aspect ratio (never stretches face)
-        val baseScale = max(outW / effSrcW, outH / effSrcH)
-        val finalScale = baseScale * activeParams.zoom.coerceIn(0.8f, 4.0f)
-
-        val matrix = Matrix().apply {
-            postTranslate(-srcW / 2f, -srcH / 2f)
-            postRotate(totalRotation)
-            postScale(finalScale, finalScale)
-            postTranslate(
-                outW / 2f + activeParams.panX * outW * 0.5f,
-                outH / 2f + activeParams.panY * outH * 0.5f
-            )
-        }
+        val matrix = buildImageTransformMatrix(
+            srcWidth = workingSource.width,
+            srcHeight = workingSource.height,
+            outputWidth = outW,
+            outputHeight = outH,
+            params = activeParams
+        )
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             if (!ignoreEditsForBeforeView) {
@@ -220,7 +351,10 @@ object PhotoEditProcessor {
         return result
     }
 
-    private fun buildColorMatrix(params: PhotoEditParams): ColorMatrix {
+    /**
+     * Builds the exact color adjustment matrix shared by GPU preview and final 300 DPI export.
+     */
+    fun buildColorMatrix(params: PhotoEditParams): ColorMatrix {
         val cm = ColorMatrix()
 
         // 1. Saturation
@@ -249,9 +383,8 @@ object PhotoEditProcessor {
     }
 
     /**
-     * Gentle edge-seeded studio background replacement.
-     * Samples the top-left and top-right perimeter backdrop color and smoothly replaces connected
-     * uniform background pixels while keeping foreground facial & clothing features intact.
+     * Gentle edge-seeded studio background replacement using zero-boxing primitive BFS queue
+     * and in-place pixel updates to minimize memory allocations during slider adjustments.
      */
     private fun applyEdgeSafeBackgroundReplacement(
         source: Bitmap,
@@ -260,7 +393,8 @@ object PhotoEditProcessor {
     ): Bitmap {
         val w = source.width
         val h = source.height
-        val pixels = IntArray(w * h)
+        val totalPixels = w * h
+        val pixels = IntArray(totalPixels)
         source.getPixels(pixels, 0, w, 0, 0, w, h)
 
         // Sample average backdrop color from top corners & top edge
@@ -283,12 +417,14 @@ object PhotoEditProcessor {
         val maxDist = (tolerance.coerceIn(0.05f, 0.45f) * 442f) // Max Euclidean RGB distance ~441.6
         val softBand = maxDist * 0.35f
 
-        val visited = BooleanArray(w * h)
-        val queue = ArrayDeque<Int>(w * 4)
+        val visited = BooleanArray(totalPixels)
+        val queue = IntArray(totalPixels)
+        var head = 0
+        var tail = 0
 
         // Seed from top row and upper 65% of left/right edges (avoiding shoulders/bottom)
         for (x in 0 until w) {
-            queue.add(x)
+            queue[tail++] = x
             visited[x] = true
         }
         val sideLimit = (h * 0.65f).toInt().coerceIn(1, h)
@@ -297,11 +433,11 @@ object PhotoEditProcessor {
             val rightIdx = y * w + (w - 1)
             if (!visited[leftIdx]) {
                 visited[leftIdx] = true
-                queue.add(leftIdx)
+                queue[tail++] = leftIdx
             }
             if (!visited[rightIdx]) {
                 visited[rightIdx] = true
-                queue.add(rightIdx)
+                queue[tail++] = rightIdx
             }
         }
 
@@ -309,14 +445,15 @@ object PhotoEditProcessor {
         val targetG = Color.green(targetColor)
         val targetB = Color.blue(targetColor)
 
-        val outPixels = pixels.copyOf()
-
-        while (queue.isNotEmpty()) {
-            val idx = queue.removeFirst()
+        while (head < tail) {
+            val idx = queue[head++]
             val c = pixels[idx]
-            val dr = Color.red(c) - bgR
-            val dg = Color.green(c) - bgG
-            val db = Color.blue(c) - bgB
+            val pr = Color.red(c)
+            val pg = Color.green(c)
+            val pb = Color.blue(c)
+            val dr = pr - bgR
+            val dg = pg - bgG
+            val db = pb - bgB
             val dist = sqrt((dr * dr + dg * dg + db * db).toFloat())
 
             if (dist <= maxDist) {
@@ -326,33 +463,35 @@ object PhotoEditProcessor {
                     ((maxDist - dist) / max(1f, softBand)).coerceIn(0f, 1f)
                 }
 
-                val nr = (Color.red(c) * (1f - blend) + targetR * blend).roundToInt().coerceIn(0, 255)
-                val ng = (Color.green(c) * (1f - blend) + targetG * blend).roundToInt().coerceIn(0, 255)
-                val nb = (Color.blue(c) * (1f - blend) + targetB * blend).roundToInt().coerceIn(0, 255)
-                outPixels[idx] = Color.argb(255, nr, ng, nb)
+                val nr = (pr * (1f - blend) + targetR * blend).roundToInt().coerceIn(0, 255)
+                val ng = (pg * (1f - blend) + targetG * blend).roundToInt().coerceIn(0, 255)
+                val nb = (pb * (1f - blend) + targetB * blend).roundToInt().coerceIn(0, 255)
+                // Safe in-place update: every popped pixel is read once before overwrite;
+                // neighbors are only enqueued when unvisited.
+                pixels[idx] = Color.argb(255, nr, ng, nb)
 
                 val x = idx % w
                 val y = idx / w
 
                 if (x > 0) {
                     val n = idx - 1
-                    if (!visited[n]) { visited[n] = true; queue.add(n) }
+                    if (!visited[n]) { visited[n] = true; queue[tail++] = n }
                 }
                 if (x + 1 < w) {
                     val n = idx + 1
-                    if (!visited[n]) { visited[n] = true; queue.add(n) }
+                    if (!visited[n]) { visited[n] = true; queue[tail++] = n }
                 }
                 if (y > 0) {
                     val n = idx - w
-                    if (!visited[n]) { visited[n] = true; queue.add(n) }
+                    if (!visited[n]) { visited[n] = true; queue[tail++] = n }
                 }
                 if (y + 1 < h) {
                     val n = idx + w
-                    if (!visited[n]) { visited[n] = true; queue.add(n) }
+                    if (!visited[n]) { visited[n] = true; queue[tail++] = n }
                 }
             }
         }
 
-        return Bitmap.createBitmap(outPixels, w, h, Bitmap.Config.ARGB_8888)
+        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
     }
 }
