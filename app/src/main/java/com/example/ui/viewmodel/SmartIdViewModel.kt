@@ -513,15 +513,16 @@ class SmartIdViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun saveCurrentAsPreset(name: String) {
-        if (name.isBlank()) return
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
         viewModelScope.launch {
             repository.savePreset(
                 SavedPresetData(
-                    name = name.trim(),
+                    name = trimmed,
                     config = _uiState.value.config
                 )
             )
-            postMessage("Preset \"$name\" saved.")
+            postMessage("Preset \"$trimmed\" saved.")
         }
     }
 

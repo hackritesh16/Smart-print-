@@ -83,6 +83,8 @@ import com.example.ui.components.GlassStatusPill
 import com.example.ui.components.GlassTokens
 import com.example.ui.components.NeonGradientIconBadge
 import com.example.ui.components.NeonSmartPrintWordmark
+import com.example.ui.components.adaptiveGlassAccent
+import com.example.ui.components.isDarkGlassScheme
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonElectricBlue
 import com.example.ui.theme.NeonEmerald
@@ -120,6 +122,9 @@ fun HomeScreen(
 ) {
     var renamingDocProject by remember { mutableStateOf<DocumentProjectData?>(null) }
     var renameDocText by remember { mutableStateOf("") }
+    var deletingProject by remember { mutableStateOf<SavedProjectData?>(null) }
+    var deletingDocProject by remember { mutableStateOf<DocumentProjectData?>(null) }
+    val accentColor = adaptiveGlassAccent()
     val hasActiveSession = uiState.customers.isNotEmpty()
 
     AuroraGlassBackground(isDark = isDarkTheme) {
@@ -179,14 +184,14 @@ fun HomeScreen(
                                 icon = Icons.Default.Tune,
                                 contentDescription = "Print Settings",
                                 onClick = onOpenPrintSettings,
-                                tint = NeonCyan,
+                                tint = accentColor,
                                 modifier = Modifier.testTag("home_print_settings_button")
                             )
                             GlassIconCircle(
                                 icon = Icons.Default.Straighten,
                                 contentDescription = "Print Calibration",
                                 onClick = onOpenCalibration,
-                                tint = NeonCyan,
+                                tint = accentColor,
                                 modifier = Modifier.testTag("home_calibration_button")
                             )
                             GlassIconCircle(
@@ -338,7 +343,7 @@ fun HomeScreen(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                         contentDescription = null,
-                                        tint = NeonCyan,
+                                        tint = adaptiveGlassAccent(),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -368,7 +373,7 @@ fun HomeScreen(
                                 Icon(
                                     Icons.Default.FolderOpen,
                                     contentDescription = null,
-                                    tint = NeonCyan,
+                                    tint = adaptiveGlassAccent(),
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
@@ -416,7 +421,7 @@ fun HomeScreen(
                                             Text(
                                                 text = UnitConverter.formatDimensions(preset.config.photoWidthMm, preset.config.photoHeightMm, preset.config.displayUnit),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = NeonCyan
+                                                color = adaptiveGlassAccent()
                                             )
                                             Text(
                                                 text = "Paper ${UnitConverter.formatDimensions(preset.config.effectivePaperWidthMm, preset.config.effectivePaperHeightMm, preset.config.displayUnit)}",
@@ -450,7 +455,7 @@ fun HomeScreen(
                             project = project,
                             onOpen = { onOpenProject(project) },
                             onDuplicate = { onDuplicateProject(project) },
-                            onDelete = { onDeleteProject(project) }
+                            onDelete = { deletingProject = project }
                         )
                     }
                 }
@@ -472,7 +477,7 @@ fun HomeScreen(
                                 renameDocText = docProject.name
                             },
                             onDuplicate = { onDuplicateDocProject(docProject) },
-                            onDelete = { onDeleteDocProject(docProject) }
+                            onDelete = { deletingDocProject = docProject }
                         )
                     }
                 }
@@ -493,7 +498,7 @@ fun HomeScreen(
                                 onClick = onClearRecentHistory,
                                 modifier = Modifier.testTag("clear_history_button")
                             ) {
-                                Text("Clear", color = NeonCyan)
+                                Text("Clear", color = adaptiveGlassAccent())
                             }
                         }
                     }
@@ -508,7 +513,7 @@ fun HomeScreen(
                             project = project,
                             onOpen = { onOpenProject(project) },
                             onDuplicate = { onDuplicateProject(project) },
-                            onDelete = { onDeleteProject(project) }
+                            onDelete = { deletingProject = project }
                         )
                     }
                 }
@@ -599,6 +604,42 @@ fun HomeScreen(
             }
         )
     }
+
+    val confirmProject = deletingProject
+    if (confirmProject != null) {
+        AlertDialog(
+            onDismissRequest = { deletingProject = null },
+            title = { Text(if (confirmProject.isRecentPrint) "Remove Recent Print?" else "Delete Saved Project?") },
+            text = { Text("Remove \"${confirmProject.name}\" from your device? This action cannot be undone.") },
+            confirmButton = {
+                Button(onClick = {
+                    onDeleteProject(confirmProject)
+                    deletingProject = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingProject = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    val confirmDocProject = deletingDocProject
+    if (confirmDocProject != null) {
+        AlertDialog(
+            onDismissRequest = { deletingDocProject = null },
+            title = { Text("Delete Document Project?") },
+            text = { Text("Remove \"${confirmDocProject.name}\" from your device? This action cannot be undone.") },
+            confirmButton = {
+                Button(onClick = {
+                    onDeleteDocProject(confirmDocProject)
+                    deletingDocProject = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingDocProject = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -654,18 +695,23 @@ private fun NeonGlassTile(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                val darkTile = isDarkGlassScheme()
+                val tileAccent = adaptiveGlassAccent()
                 Surface(
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.12f),
-                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
-                    modifier = Modifier.size(28.dp)
+                    color = if (darkTile) Color.White.copy(alpha = 0.12f) else tileAccent.copy(alpha = 0.12f),
+                    border = BorderStroke(
+                        0.8.dp,
+                        if (darkTile) Color.White.copy(alpha = 0.22f) else tileAccent.copy(alpha = 0.25f)
+                    ),
+                    modifier = Modifier.size(30.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
+                            tint = if (darkTile) Color.White else tileAccent,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
@@ -736,7 +782,7 @@ private fun DockItem(
     active: Boolean,
     onClick: () -> Unit
 ) {
-    val tint = if (active) NeonCyan else MaterialTheme.colorScheme.onSurfaceVariant
+    val tint = if (active) adaptiveGlassAccent() else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
@@ -763,7 +809,7 @@ private fun SectionHeaderRow(
             imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(17.dp),
-            tint = NeonCyan
+            tint = adaptiveGlassAccent()
         )
         Text(
             text = title,
@@ -850,7 +896,7 @@ private fun ProjectRowCard(
                         )
                     }",
                     style = MaterialTheme.typography.labelSmall,
-                    color = NeonCyan
+                    color = adaptiveGlassAccent()
                 )
                 Text(
                     text = dateStr,
@@ -859,10 +905,10 @@ private fun ProjectRowCard(
                 )
             }
 
-            IconButton(onClick = onDuplicate, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onDuplicate, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate project", modifier = Modifier.size(18.dp))
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(
                     Icons.Default.DeleteOutline,
                     contentDescription = "Delete project",
@@ -929,7 +975,7 @@ private fun DocumentProjectRowCard(
                 Text(
                     text = "${project.documents.size} doc(s) • ${project.totalPages} sheet(s) • ${project.config.layoutMode.label}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = NeonCyan
+                    color = adaptiveGlassAccent()
                 )
                 Text(
                     text = dateStr,
@@ -938,13 +984,13 @@ private fun DocumentProjectRowCard(
                 )
             }
 
-            IconButton(onClick = onRename, modifier = Modifier.size(42.dp)) {
+            IconButton(onClick = onRename, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Edit, contentDescription = "Rename document project", modifier = Modifier.size(18.dp))
             }
-            IconButton(onClick = onDuplicate, modifier = Modifier.size(42.dp)) {
+            IconButton(onClick = onDuplicate, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate document project", modifier = Modifier.size(18.dp))
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(42.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(
                     Icons.Default.DeleteOutline,
                     contentDescription = "Delete document project",

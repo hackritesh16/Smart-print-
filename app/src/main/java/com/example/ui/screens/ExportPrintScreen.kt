@@ -47,6 +47,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
+import com.example.ui.components.AuroraGlassBackground
+import com.example.ui.components.NeonGradientButton
+import com.example.ui.components.adaptiveGlassAccent
+import com.example.ui.components.isDarkGlassScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,9 +93,14 @@ fun ExportPrintScreen(
     val lowestDpi = uiState.dpiReports.values.minByOrNull { it.effectiveDpi }
     val activeCalib = uiState.activeCalibration
 
+    val isDark = isDarkGlassScheme()
+    val accent = adaptiveGlassAccent()
+    AuroraGlassBackground(isDark = isDark) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = { Text("Print & Export", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("export_back_button")) {
@@ -212,7 +223,7 @@ fun ExportPrintScreen(
                             Icon(
                                 Icons.Default.Tune,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = accent
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -235,23 +246,16 @@ fun ExportPrintScreen(
 
                 // Primary Action: PRINT NOW (Android Print Service / Brother DCP-T730DW)
                 item {
-                    Button(
-                        onClick = { viewModel.printNow(context.findActivity(), printSettings) },
+                    NeonGradientButton(
+                        text = "Print Now (Android Print Service)",
+                        leadingIcon = Icons.Default.Print,
                         enabled = layout.isValid && !uiState.isBusy && uiState.customers.isNotEmpty(),
+                        onClick = { viewModel.printNow(context.findActivity(), printSettings) },
+                        height = 56.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp)
-                            .testTag("export_print_now_button"),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Icon(Icons.Default.Print, contentDescription = null)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Print Now (Android Print Service)",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                            .testTag("export_print_now_button")
+                    )
                 }
 
                 // Export Buttons Grid (PDF, 300 DPI JPG, 300 DPI PNG, Share Sheet)
@@ -437,6 +441,7 @@ fun ExportPrintScreen(
                 }
             }
         }
+    }
     }
 
     if (showSaveProjectDialog) {

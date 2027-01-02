@@ -56,6 +56,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import com.example.ui.components.AuroraGlassBackground
+import com.example.ui.components.NeonGradientButton
+import com.example.ui.components.isDarkGlassScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,9 +104,13 @@ fun PrintSettingsScreen(
         BindingOption.BOTTOM_BINDING
     )
 
+    val isDark = isDarkGlassScheme()
+    AuroraGlassBackground(isDark = isDark) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = {
                     Column {
                         Text("Print Settings", style = MaterialTheme.typography.titleLarge)
@@ -131,7 +139,11 @@ fun PrintSettingsScreen(
             )
         },
         bottomBar = {
-            Surface(tonalElevation = 6.dp, shadowElevation = 8.dp) {
+            Surface(
+                color = if (isDark) Color(0xCC0B1333) else Color(0xEBFFFFFF),
+                border = BorderStroke(0.8.dp, if (isDark) Color.White.copy(alpha = 0.16f) else Color(0xFFD2DFF5)),
+                shadowElevation = 8.dp
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -146,18 +158,15 @@ fun PrintSettingsScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Button(
+                    NeonGradientButton(
+                        text = "Apply Settings",
+                        leadingIcon = Icons.Default.Check,
                         onClick = onBack,
-                        shape = RoundedCornerShape(14.dp),
+                        height = 52.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
                             .testTag("print_settings_done_button")
-                    ) {
-                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Apply Settings", fontWeight = FontWeight.SemiBold)
-                    }
+                    )
                 }
             }
         }
@@ -259,7 +268,7 @@ fun PrintSettingsScreen(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceVariant,
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(44.dp)
                                         .clip(CircleShape)
                                         .clickable(enabled = settings.copies > 1) {
                                             viewModel.setCopies(settings.copies - 1)
@@ -279,7 +288,7 @@ fun PrintSettingsScreen(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceVariant,
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(44.dp)
                                         .clip(CircleShape)
                                         .clickable(enabled = settings.copies < 99) {
                                             viewModel.setCopies(settings.copies + 1)
@@ -488,6 +497,7 @@ fun PrintSettingsScreen(
                 }
             }
         }
+    }
     }
 }
 

@@ -57,6 +57,7 @@ import com.example.ui.theme.NeonEmerald
 import com.example.ui.theme.NeonMagenta
 import com.example.ui.theme.NeonPurple
 import com.example.ui.theme.NeonViolet
+import com.example.ui.theme.StudioNavy
 
 object GlassTokens {
     // Glossy Liquid Glass button sweep (Royal Blue → Ice Blue → Soft Violet)
@@ -124,6 +125,14 @@ object GlassTokens {
     )
     val glassFillBrush = darkLiquidFill
 }
+
+@Composable
+fun isDarkGlassScheme(): Boolean =
+    MaterialTheme.colorScheme.background == DarkBackground
+
+@Composable
+fun adaptiveGlassAccent(): Color =
+    if (isDarkGlassScheme()) NeonCyan else StudioNavy
 
 /**
  * Sculpted royal-cobalt, indigo, and soft lavender silk wave backdrop
@@ -344,7 +353,7 @@ fun GlassIconCircle(
     val isDark = MaterialTheme.colorScheme.background == DarkBackground
     Box(
         modifier = modifier
-            .size(42.dp)
+            .size(46.dp)
             .clip(CircleShape)
             .background(
                 if (isDark) {
@@ -381,28 +390,36 @@ fun NeonGradientIconBadge(
     size: Dp = 44.dp,
     iconSize: Dp = 22.dp
 ) {
+    val isDark = isDarkGlassScheme()
+    val badgeFill = if (isDark) {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.24f),
+                startColor.copy(alpha = 0.22f),
+                endColor.copy(alpha = 0.14f)
+            )
+        )
+    } else {
+        Brush.linearGradient(listOf(endColor.copy(alpha = 0.92f), startColor.copy(alpha = 0.85f)))
+    }
     Box(
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(15.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.24f),
-                        startColor.copy(alpha = 0.22f),
-                        endColor.copy(alpha = 0.14f)
-                    )
-                )
-            )
+            .background(badgeFill)
             .border(
                 width = 1.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.72f),
-                        startColor.copy(alpha = 0.28f),
-                        Color.White.copy(alpha = 0.45f)
+                brush = if (isDark) {
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.72f),
+                            startColor.copy(alpha = 0.28f),
+                            Color.White.copy(alpha = 0.45f)
+                        )
                     )
-                ),
+                } else {
+                    Brush.linearGradient(listOf(Color.White.copy(alpha = 0.85f), endColor.copy(alpha = 0.35f)))
+                },
                 shape = RoundedCornerShape(15.dp)
             ),
         contentAlignment = Alignment.Center
@@ -429,10 +446,13 @@ fun NeonGradientButton(
     enabled: Boolean = true,
     height: Dp = 54.dp
 ) {
+    val isDark = isDarkGlassScheme()
     val bgBrush = if (enabled) {
         GlassTokens.neonCtaBrush
-    } else {
+    } else if (isDark) {
         Brush.horizontalGradient(listOf(Color(0xFF334155), Color(0xFF1E293B)))
+    } else {
+        Brush.horizontalGradient(listOf(Color(0xFFCBD5E1), Color(0xFF94A3B8)))
     }
     Box(
         modifier = modifier
@@ -511,10 +531,14 @@ fun GlassStatusPill(
     text: String,
     dotColor: Color = NeonEmerald
 ) {
+    val isDark = isDarkGlassScheme()
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = Color.White.copy(alpha = 0.14f),
-        border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.36f))
+        color = if (isDark) Color.White.copy(alpha = 0.14f) else StudioNavy.copy(alpha = 0.10f),
+        border = BorderStroke(
+            0.9.dp,
+            if (isDark) Color.White.copy(alpha = 0.36f) else StudioNavy.copy(alpha = 0.22f)
+        )
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
@@ -530,7 +554,7 @@ fun GlassStatusPill(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White
+                color = if (isDark) Color.White else StudioNavy
             )
         }
     }
@@ -554,7 +578,7 @@ fun NeonSmartPrintWordmark() {
         }
         withStyle(
             SpanStyle(
-                brush = Brush.horizontalGradient(listOf(Color(0xFFE0F2FE), Color(0xFF93C5FD), Color(0xFFC4B5FD))),
+                brush = if (isDarkGlassScheme()) Brush.horizontalGradient(listOf(Color(0xFFE0F2FE), Color(0xFF93C5FD), Color(0xFFC4B5FD))) else Brush.horizontalGradient(listOf(StudioNavy, NeonElectricBlue, NeonViolet)),
                 fontFamily = LogoFontFamily,
                 fontWeight = FontWeight.ExtraBold,
                 fontStyle = FontStyle.Italic

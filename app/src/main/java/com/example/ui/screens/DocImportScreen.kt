@@ -46,6 +46,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
+import com.example.ui.components.AuroraGlassBackground
+import com.example.ui.components.NeonGradientButton
+import com.example.ui.components.adaptiveGlassAccent
+import com.example.ui.components.isDarkGlassScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,16 +78,21 @@ fun DocImportScreen(
     onContinueToScanEnhance: () -> Unit,
     onSkipToCombine: () -> Unit
 ) {
+    val isDark = isDarkGlassScheme()
+    val accent = adaptiveGlassAccent()
+    AuroraGlassBackground(isDark = isDark) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = {
                     Column {
                         Text("Document Scan & Combine", style = MaterialTheme.typography.titleLarge)
                         Text(
                             text = "${uiState.documents.size} document page(s) imported",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = accent
                         )
                     }
                 },
@@ -93,7 +104,11 @@ fun DocImportScreen(
             )
         },
         bottomBar = {
-            Surface(tonalElevation = 6.dp, shadowElevation = 8.dp) {
+            Surface(
+                color = if (isDark) Color(0xCC0B1333) else Color(0xEBFFFFFF),
+                border = BorderStroke(0.8.dp, if (isDark) Color.White.copy(alpha = 0.16f) else Color(0xFFD2DFF5)),
+                shadowElevation = 8.dp
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -112,19 +127,16 @@ fun DocImportScreen(
                     ) {
                         Text("A4 Combine")
                     }
-                    Button(
-                        onClick = onContinueToScanEnhance,
+                    NeonGradientButton(
+                        text = "Scan & Enhance",
+                        trailingIcon = Icons.AutoMirrored.Filled.ArrowForward,
                         enabled = uiState.documents.isNotEmpty(),
+                        onClick = onContinueToScanEnhance,
+                        height = 50.dp,
                         modifier = Modifier
                             .weight(1.2f)
-                            .height(50.dp)
-                            .testTag("doc_import_continue_button"),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("Scan & Enhance")
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
+                            .testTag("doc_import_continue_button")
+                    )
                 }
             }
         }
@@ -216,11 +228,14 @@ fun DocImportScreen(
                                 FilledTonalButton(
                                     onClick = onFilesClick,
                                     modifier = Modifier
+                                        .weight(1f)
                                         .height(48.dp)
                                         .testTag("doc_import_files_button"),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Icon(Icons.Default.FolderOpen, contentDescription = "Files", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Files", maxLines = 1)
                                 }
                             }
                         }
@@ -267,6 +282,7 @@ fun DocImportScreen(
                 }
             }
         }
+    }
     }
 }
 
@@ -339,18 +355,18 @@ private fun ImportedDocPageCard(
             }
             Column(horizontalAlignment = Alignment.End) {
                 Row {
-                    IconButton(onClick = onMoveUp, enabled = index > 0, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onMoveUp, enabled = index > 0, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onMoveDown, enabled = index < total - 1, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onMoveDown, enabled = index < total - 1, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(18.dp))
                     }
                 }
                 Row {
-                    IconButton(onClick = onReplace, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onReplace, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Default.SwapHoriz, contentDescription = "Replace page", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                         Icon(
                             Icons.Default.DeleteOutline,
                             contentDescription = "Delete page",

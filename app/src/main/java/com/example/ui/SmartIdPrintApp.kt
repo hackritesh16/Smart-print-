@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -92,10 +94,15 @@ fun SmartIdPrintApp(
     val docUiState by docViewModel.uiState.collectAsStateWithLifecycle()
     val printSettingsViewModel: PrintSettingsViewModel = viewModel()
     val printSettings by printSettingsViewModel.settings.collectAsStateWithLifecycle()
-    val systemDark = isSystemInDarkTheme()
-    val isDark = uiState.darkThemeOverride ?: true
     val navController = rememberNavController()
     val context = LocalContext.current
+    val uiPrefs = remember(context) {
+        context.applicationContext.getSharedPreferences("smart_print_ui_prefs", Context.MODE_PRIVATE)
+    }
+    val persistedDark = remember(uiPrefs) {
+        if (uiPrefs.contains("dark_theme")) uiPrefs.getBoolean("dark_theme", true) else true
+    }
+    val isDark = uiState.darkThemeOverride ?: persistedDark
     val snackbarHostState = remember { SnackbarHostState() }
 
     var pendingImportTarget by remember { mutableStateOf(ImportTarget.SINGLE_FRESH) }
@@ -331,7 +338,11 @@ fun SmartIdPrintApp(
                     HomeScreen(
                         uiState = uiState,
                         isDarkTheme = isDark,
-                        onToggleTheme = { viewModel.toggleDarkTheme(isDark) },
+                        onToggleTheme = {
+                            val next = !isDark
+                            uiPrefs.edit().putBoolean("dark_theme", next).apply()
+                            viewModel.toggleDarkTheme(isDark)
+                        },
                         onSelectPhoto = { launchGallery(ImportTarget.SINGLE_FRESH, allowMultiple = false) },
                         onLaunchCamera = { launchCamera(ImportTarget.SINGLE_FRESH) },
                         onImportFiles = { launchFiles(ImportTarget.SINGLE_FRESH) },
@@ -516,7 +527,8 @@ fun SmartIdPrintApp(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 84.dp, start = 16.dp, end = 16.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 92.dp, start = 16.dp, end = 16.dp)
             )
 
             // Busy / Export Progress Overlay (shared by Passport & Document Scanner)
